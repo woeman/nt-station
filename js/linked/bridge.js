@@ -48,6 +48,9 @@ export function requestMonth(game, ui) {
 }
 /** The month is over (cards answered): hand the station and its report back. */
 export function monthDone(game, R) { granted = null; clearTimeout(stateTimer); send({ kd: 'month-done', state: plain(game.S), report: R.link }); }
+// Between the month being played and its cards being answered the station is a month ahead of the map. Nothing is
+// sent in that gap: the hand-back in monthDone carries the finished month.
+const midMonth = game => granted !== null && game.nextDate !== granted;
 /** Something changed mid-month. */
-export function changed(game) { clearTimeout(stateTimer); stateTimer = setTimeout(() => send({ kd: 'state', state: plain(game.S) }), 400); }
-export function exit(game) { clearTimeout(stateTimer); send({ kd: 'state', state: plain(game.S) }); send({ kd: 'exit' }); }
+export function changed(game) { clearTimeout(stateTimer); stateTimer = setTimeout(() => { if (!midMonth(game)) send({ kd: 'state', state: plain(game.S) }); }, 400); }
+export function exit(game) { clearTimeout(stateTimer); if (!midMonth(game)) send({ kd: 'state', state: plain(game.S) }); send({ kd: 'exit' }); }
