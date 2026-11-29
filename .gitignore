@@ -3,3 +3,4 @@ node_modules/
 Thumbs.db
 _site/
 dist/kd-linked.mjs
+dist/
