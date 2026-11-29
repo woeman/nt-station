@@ -8,7 +8,7 @@
 //  1. Embedded: a <script type="application/json" id="kd-models"> block mapping "redgum" to a base64 GLB
 //     (the single-file build writes this, see tools/build-standalone.mjs).
 //  2. Loose files: assets/models/<id>.glb beside index.html (the development build).
-// Turn them off with localStorage kurrajong-models=off (handy for comparing against the procedural shapes).
+// Turn them off with localStorage bullwaddy-models=off (handy for comparing against the procedural shapes).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -30,7 +30,7 @@ export const MODELS = {
 
 const EMBED = (() => { try { const el = typeof document !== 'undefined' && document.getElementById('kd-models'); return el ? JSON.parse(el.textContent || '{}') : {}; } catch { return {}; } })();
 const BUILD = globalThis.KD_BUILD || {};
-const enabled = () => { try { return localStorage.getItem('kurrajong-models') !== 'off'; } catch { return true; } };
+const enabled = () => { try { return localStorage.getItem('bullwaddy-models') !== 'off'; } catch { return true; } };
 
 async function bytesFor(id) {
   if (EMBED[id]) { const s = atob(EMBED[id]), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b.buffer; }

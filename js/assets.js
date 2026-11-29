@@ -168,6 +168,10 @@ export const ready = (BUILD.external === false || (typeof location !== 'undefine
   : fetch(BASE + 'installed.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(j => { if (j) { installed = new Set(j.files || []); if (j.probe === false && installed.size) probe = false; } }).catch(() => {});
 export function sources() { return { embedded: Object.keys(EMBED).length, listed: installed.size, probe, base: BASE }; }
 
+// Pictures that came across from Kurrajong Downs and show the wrong country (wheat, sheep, a New South Wales
+// valley). The files are still in assets/, but they are never shown: the live 3D station stands in instead.
+// When station art replaces one of these files, take its name off this list. The build tools read the same list.
+export const NOT_HERE = /^(branding\/title-panorama|seasons\/|events\/|endings\/|environments\/(woolshed|fire-trail|abandoned-homestead)|characters\/(col|fiona|gus|hannah|kyle|mel|ray|rhonda|shaz|sunil)\b)/;
 const small = () => Math.min(innerWidth, innerHeight) < 700;
 const have = f => f in EMBED || installed.has(f);
 function candidates(entry) {
@@ -177,6 +181,7 @@ function candidates(entry) {
     all.push(`${entry.file}.${ext}`);
   }
   // Embedded first, then listed, then (if probing) the rest in the usual preference order.
+  for (let i = all.length - 1; i >= 0; i--) if (NOT_HERE.test(all[i])) all.splice(i, 1);
   const rank = f => f in EMBED ? 0 : installed.has(f) ? 1 : 2;
   // Pages opened straight from disk cannot fetch loose sound files, so only embedded sound is tried there.
   const fileAudio = entry.audio && typeof location !== 'undefined' && location.protocol === 'file:';

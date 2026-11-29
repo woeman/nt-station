@@ -6,7 +6,7 @@
 //   node tools/build-web.mjs --out <dir>     writes somewhere else
 // Pictures are resized for screens and re-encoded (WebP), with a smaller "-sm" copy that phones pick up.
 // The originals in assets/ are never changed, and the single-file game keeps using them at full size.
-// Music and models are copied as they are: music streams when a cue plays, models arrive after the farm
+// Music and models are copied as they are: music streams when a cue plays, models arrive after the station
 // is on screen. Needs `npm install` once (esbuild, three, sharp). Presentation only: no game rules change.
 import fs from 'fs'; import path from 'path'; import crypto from 'crypto'; import { createRequire } from 'module';
 import { ROOT, ASSETS, listFiles, check, printCheck, IMG } from './art-lib.mjs';
@@ -35,10 +35,7 @@ const swap = (from, to) => { if (!html.includes(from)) throw new Error('index.ht
 // The stylesheet goes inline so the loading screen is styled from the first paint.
 swap('<link rel="stylesheet" href="css/kurrajong.css">', `<style>\n${css}\n</style>`);
 html = html.replace(/<script type="importmap">[^\n]*<\/script>\n?/, '');
-// Start fetching the title painting while the script downloads (phones get the smaller copy, as js/assets.js picks it).
-const big = '(min-width: 700px) and (min-height: 700px)', small = '(max-width: 699.98px), (max-height: 699.98px)';
-const preload = (f, media) => `<link rel="preload" as="image" type="image/webp" fetchpriority="high" href="assets/${f}" media="${media}">`;
-swap('</head>', `${preload('branding/title-panorama.webp', big)}\n${preload('branding/title-panorama-sm.webp', small)}\n</head>`);
+// The title screen is the 3D station itself, so there is no title painting to fetch early.
 swap('<script type="module" src="js/main.js"></script>', `<script>window.KD_BUILD=${JSON.stringify({ standalone: true, external: true, web: true })}</script>\n<script type="module" src="${jsName}"></script>`);
 fs.writeFileSync(path.join(OUT, 'index.html'), html);
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
@@ -46,7 +43,7 @@ fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 // ---------- Pictures ----------
 // Longest side to keep, by folder: big enough for a sharp picture on a large screen, no bigger.
 const SIZES = {
-  branding: { w: 2880, sm: 1600, q: 82 }, // the title painting; the living title draws it at most 2880 wide
+  branding: { w: 2880, sm: 1600, q: 82 },
   characters: { w: 900, sm: 600, q: 80 }, // portraits (3:4); shown at most about 600 px tall
   environments: { w: 1920, sm: 1280, q: 80 },
   events: { w: 1920, sm: 1280, q: 80 },

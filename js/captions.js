@@ -1,7 +1,7 @@
 // Sound captions: the important sounds, written on screen as they play, for players who can't hear them.
 // It wraps a few of Sound's methods (audio.js) so each one also posts a short line, with which side it came
 // from when that's clear. Background texture (wind, cicadas, single magpies) isn't captioned; anything that
-// tells you something about the farm, the weather or a visitor is. Off unless turned on in Settings.
+// tells you something about the station, the weather or a visitor is. Off unless turned on in Settings.
 import { settings } from './settings.js';
 
 const $ = s => document.querySelector(s);
@@ -37,15 +37,18 @@ export function installCaptions(sound) {
   wrap('wireless', sec => { if (sec) show('radio', '[The kitchen wireless: a voice through the static]', 8000); });
   wrap('radio', () => show('radio2', '[Radio static]', 6000));
   let mach = false;
-  wrap('machinery', on => { if (on && !mach) show('mach', '[A diesel engine working the paddocks]', 20000); mach = !!on; });
+  wrap('machinery', on => { if (on && !mach) show('mach', '[A diesel engine working out on the run]', 20000); mach = !!on; });
   let eng = 0;
-  wrap('setEngine', (k, p = 0) => { if (k > 0.25 && eng <= 0.25) show('eng', `[A vehicle on the gravel road${side(p)}]`, 20000); eng = k; });
-  wrap('sheep', () => show('sheep', '[Sheep bleating]', 45000));
-  wrap('bleat', (d = 0.5, p = 0, lamb = false) => show('sheep', lamb ? `[A lamb calling for its mother${side(p)}]` : `[Sheep bleating${far(d)}${side(p)}]`, 45000));
-  wrap('stir', () => show('mob', '[The mob calling as the dogs work them]', 20000));
-  wrap('uteRun', () => show('ute', '[The farm ute starts up and heads off down the track]', 30000));
-  wrap('brigade', () => show('siren', '[The brigade siren wails from town]', 30000));
-  wrap('tanker', () => show('tanker', '[A fire tanker goes up the road, siren going]', 30000));
+  wrap('setEngine', (k, p = 0) => { if (k > 0.25 && eng <= 0.25) show('eng', `[A vehicle on the station road${side(p)}]`, 20000); eng = k; });
+  wrap('low', (d = 0.5, p = 0, calf = false) => show('cattle', calf ? `[A calf bawling for its mother${side(p)}]` : `[Cattle lowing${far(d)}${side(p)}]`, 45000));
+  wrap('stir', () => show('mob', '[The mob bellowing as they are mustered]', 20000));
+  let chop = false;
+  wrap('heli', (on, x, z) => { if (on && !chop) show('heli', '[A mustering helicopter working low over the paddock]', 20000); chop = !!on; });
+  let rt = false;
+  wrap('truck', on => { if (on && !rt) show('truck', '[A road train pulls out, working up through the gears]', 20000); rt = !!on; });
+  wrap('uteRun', () => show('ute', '[The station ute starts up and heads off down the track]', 30000));
+  wrap('brigade', () => show('siren', '[The fire siren wails from the homestead]', 30000));
+  wrap('tanker', () => show('tanker', '[The fire unit heads out along the road]', 30000));
   wrap('swell', () => show('swell', '[Music swells]', 8000));
   wrap('cue', (kind, id) => { if (kind === 'major' && id === 'fire') show('fire', '[Fire: crackling, and the wind getting up]', 4000); });
   return { show };

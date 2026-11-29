@@ -1,6 +1,6 @@
-// Embeds the artwork in assets/ into a standalone Kurrajong Downs HTML file, so the single file carries
+// Embeds the artwork in assets/ into a standalone Bullwaddy Station HTML file, so the single file carries
 // its pictures (and, unless --no-audio, its sound). No dependencies; Node 18+.
-//   node tools/embed-art.mjs "Kurrajong Downs.html"                 (writes the file in place)
+//   node tools/embed-art.mjs "Bullwaddy Station.html"                 (writes the file in place)
 //   node tools/embed-art.mjs in.html out.html [--no-audio] [--loose]
 // --loose: the file also looks for loose art in an assets/ folder beside it (handy while trying out pictures).
 import fs from 'fs';

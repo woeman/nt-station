@@ -1,4 +1,4 @@
-// More country around the farm: granite tors and boulders on the hills, red breakaway rock and gibber out in
+// More country around the station: granite tors and boulders on the hills, red breakaway rock and gibber out in
 // the edge country, blue ranges on the horizon, tussock grass and understorey out to the hills, fallen timber
 // in the woodland, and emus. Built once, all instanced. Colours follow the season (uGreen, uDry) and the
 // edge country's dryness (uArid): a dry run reddens the rock and bleaches the grass, a wet one darkens the
@@ -26,7 +26,7 @@ function boulderGeo(seed, colA, colB, lichen = 0.25) {
     }
     const s = cache.get(k); p.setXYZ(i, v.x * s * 1.05, Math.max(-0.35, v.y * s * 0.78), v.z * s * 0.92);
   }
-  const ng = g.toNonIndexed(); ng.computeVertexNormals();
+  const ng = g.index ? g.toNonIndexed() : g.clone(); ng.computeVertexNormals();
   const np = ng.attributes.position, nn = ng.attributes.normal, col = new Float32Array(np.count * 3), a = new THREE.Color(colA), b = new THREE.Color(colB), c = new THREE.Color(), li = new THREE.Color('#a48d4e');
   for (let i = 0; i < np.count; i += 3) {
     const t = hash(Math.floor(np.getX(i) * 3), Math.floor(np.getY(i) * 3), Math.floor(np.getZ(i) * 3), seed);
@@ -161,10 +161,10 @@ export const SceneryMethods = {
     Object.assign(this.sceneryCounts, { tussocks: tus.length, shrubs: shrubs.length, logs: logs.length });
 
     // ---------- Ranges on the horizon ----------
-    // Two rings of low hills past the edge of the land, coloured each frame from the fog, so they sit in the
+    // Two faint lines of low jump-ups past the edge of the plain, coloured each frame from the fog, so they sit in the
     // same air as everything else: blue-grey on a clear day, gone brown in a dust storm.
     this.rangeU = [];
-    for (const [R, H, seed, tone] of [[1750, 75, 3, [0.8, 0.45, 0]], [2350, 120, 7, [0.9, 0.3, 0]]]) {
+    for (const [R, H, seed, tone] of [[1750, 16, 3, [0.8, 0.45, 0]], [2350, 26, 7, [0.9, 0.3, 0]]]) {
       const N = low ? 160 : 320, pos = [], tt = [], idx = [];
       for (let i = 0; i <= N; i++) {
         const a = i / N * Math.PI * 2, s = seed;

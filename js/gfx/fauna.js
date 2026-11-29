@@ -1,8 +1,8 @@
-// Animals: Merino sheep that graze and mobs of eastern grey kangaroos. The birds live in gfx/wildlife.js.
+// Animals: Brahman cattle grazing out from the waters, and mobs of red kangaroos. The birds live in gfx/wildlife.js.
 import * as THREE from 'three';
 import { patch, rng } from './shaderlib.js';
 import { mergeGeos, tintGeo } from './ground.js';
-import { PAD_GEO, heightAt, bilin, inAnyPad, nearRoad, smooth } from './layout.js';
+import { PAD_GEO, WATER_SPOTS, heightAt, bilin, smooth } from './layout.js';
 
 export function ellipsoid(rx, ry, rz, x, y, z, col, seg = 12, lumps = 0, seed = 0) {
   const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7));
@@ -21,22 +21,28 @@ export function limb(r0, r1, a, b, col, seg = 6) {
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate(A.x, A.y, A.z);
   return tintGeo(g, col);
 }
-// Shade a geometry's vertex colours darker underneath, like dust and shadow in a fleece.
+// Shade a geometry's vertex colours darker underneath, like dust and shadow on a hide.
 function belly(g, y0, y1, k = 0.72) { const p = g.attributes.position, c = g.attributes.color; for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, (p.getY(i) - y0) / (y1 - y0))); const m = k + (1 - k) * t; c.setXYZ(i, c.getX(i) * m, c.getY(i) * m, c.getZ(i) * m); } return g; }
 function flag(g, name, v) { const n = g.attributes.position.count; g.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(n).fill(v), 1)); return g; }
 function mergeWith(parts, attr) { const m = mergeGeos(parts); const a = new Float32Array(m.attributes.position.count); let o = 0; for (const p of parts) { const n = p.attributes.position.count; a.fill(p.attributes[attr] ? p.attributes[attr].array[0] : 0, o, o + n); o += n; } m.setAttribute(attr, new THREE.BufferAttribute(a, 1)); return m; }
 
-export function merinoGeo() {
-  const wool = '#d8cdb2', face = '#ece6da', leg = '#cfc4b4', parts = [];
-  parts.push(belly(ellipsoid(0.62, 0.55, 0.95, 0, 1.0, 0, wool, 11, 0.05, 1), 0.5, 1.4));
-  parts.push(belly(ellipsoid(0.5, 0.42, 0.42, 0, 1.12, 0.72, wool, 9, 0.06, 2), 0.7, 1.4));
-  const head = [ellipsoid(0.17, 0.2, 0.3, 0, 1.28, 1.2, face, 8), ellipsoid(0.07, 0.06, 0.06, 0, 1.2, 1.48, '#b89a92', 5), ellipsoid(0.2, 0.16, 0.18, 0, 1.44, 1.06, wool, 7, 0.08, 3)];
-  for (const s of [-1, 1]) head.push(ellipsoid(0.13, 0.04, 0.06, s * 0.2, 1.38, 1.1, face, 6));
-  for (const h of head) flag(h, 'aHead', 1);
-  parts.push(...head);
-  for (const [x, z] of [[-0.26, 0.5], [0.26, 0.5], [-0.26, -0.55], [0.26, -0.55]]) parts.push(limb(0.07, 0.06, [x, 0.62, z], [x, 0, z + 0.02], leg, 5), ellipsoid(0.06, 0.05, 0.08, x, 0.03, z + 0.05, '#4a3f38', 5));
-  parts.push(ellipsoid(0.1, 0.16, 0.08, 0, 0.95, -0.95, wool, 6));
-  return mergeWith(parts, 'aHead');
+// A Brahman: pale grey, humped, with a deep dewlap and long drooping ears. Feet on the ground, facing +z, the head
+// and neck flagged so the grazing animation can dip them. The few red ones are a tint on the instance.
+export function brahmanGeo() {
+  const hide = '#dcd8ce', shade = '#bdb8ac', hump = '#c2bdb1', hoof = '#3b2f28', nose = '#3a3430', body = [], head = [];
+  body.push(belly(ellipsoid(0.5, 0.5, 1.02, 0, 1.14, -0.05, hide, 12, 0.03, 1), 0.6, 1.5, 0.8));     // barrel
+  body.push(belly(ellipsoid(0.45, 0.47, 0.5, 0, 1.2, 0.62, hide, 10, 0.03, 2), 0.7, 1.5, 0.82));     // shoulders
+  body.push(ellipsoid(0.17, 0.2, 0.3, 0, 1.63, 0.52, hump, 8));                                      // the hump
+  body.push(belly(ellipsoid(0.43, 0.44, 0.42, 0, 1.14, -0.82, hide, 10, 0.03, 3), 0.7, 1.5, 0.82));  // rump
+  body.push(ellipsoid(0.12, 0.34, 0.3, 0, 0.84, 0.7, shade, 7));                                      // dewlap
+  for (const [x, z] of [[-0.29, 0.6], [0.29, 0.6], [-0.29, -0.8], [0.29, -0.8]]) body.push(limb(0.1, 0.065, [x, 0.82, z], [x, 0.06, z + 0.02], shade, 6), ellipsoid(0.08, 0.06, 0.1, x, 0.04, z + 0.04, hoof, 5));
+  body.push(limb(0.035, 0.02, [0, 1.4, -1.18], [0, 0.42, -1.3], shade, 5), ellipsoid(0.05, 0.11, 0.05, 0, 0.36, -1.3, hoof, 5)); // tail and switch
+  head.push(limb(0.24, 0.17, [0, 1.27, 0.85], [0, 1.44, 1.3], hide, 8));                              // neck
+  head.push(ellipsoid(0.18, 0.2, 0.31, 0, 1.47, 1.5, hide, 9), ellipsoid(0.13, 0.13, 0.17, 0, 1.38, 1.78, shade, 7), ellipsoid(0.1, 0.05, 0.05, 0, 1.32, 1.92, nose, 5));
+  for (const s of [-1, 1]) head.push(ellipsoid(0.06, 0.2, 0.1, s * 0.25, 1.36, 1.36, shade, 6));     // long ears, hanging
+  for (const g of body) flag(g, 'aHead', 0);
+  for (const g of head) flag(g, 'aHead', 1);
+  return mergeWith([...body, ...head], 'aHead');
 }
 export function roo() {
   const fur = '#8f7f6c', pale = '#cdbfa8', dark = '#4b3f35', parts = [];
@@ -80,53 +86,59 @@ function grazeMat(key, pivot, amount, fleece = 0) {
 }
 
 export const FaunaMethods = {
-  buildSheep() {
-    this.sheepMat = grazeMat('merino', [1.15, 0.85], 0.95, 1);
-    this.sheepMesh = new THREE.InstancedMesh(merinoGeo(), this.sheepMat, 260);
-    this.sheepMesh.castShadow = true; this.sheepMesh.receiveShadow = true; this.sheepMesh.count = 0; this.sheepMesh.frustumCulled = false; this.scene.add(this.sheepMesh);
+  buildCattle() {
+    this.cattleMat = grazeMat('brahman', [1.27, 0.85], 0.95, 0.12);
+    this.cattleMesh = new THREE.InstancedMesh(brahmanGeo(), this.cattleMat, 380);
+    this.cattleMesh.castShadow = true; this.cattleMesh.receiveShadow = true; this.cattleMesh.count = 0; this.cattleMesh.frustumCulled = false; this.scene.add(this.cattleMesh);
   },
-  updateFlock(f, S) {
-    const pasture = S.paddocks.filter(p => (p.owned || p.leased) && !p.crop && (p.use === 'pasture' || p.sinceHarvest < 6)).map(p => p.id);
-    const homes = pasture.length ? pasture : ['__yard'];
-    const want = Math.min(200, Math.round(f.ewes / 14)) + Math.min(60, Math.round(f.lambs / 30));
-    const r = rng(f.ewes + homes.join('').length), key = homes.join(',') + want;
-    if (this._flockKey === key) { this.shorn = S && [8, 9].includes((2 + S.t) % 12); return; }
-    this._flockKey = key; this.sheep = [];
-    const mobs = homes.flatMap(h => [0, 1].map(() => ({ pad: h, u: 0.25 + r() * 0.5, v: 0.25 + r() * 0.5 })));
-    const lambs = Math.min(60, Math.round(f.lambs / 30));
-    for (let i = 0; i < want; i++) { const mob = mobs[i % mobs.length]; this.sheep.push({ mob, u: mob.u + (r() - 0.5) * 0.12, v: mob.v + (r() - 0.5) * 0.12, a: r() * 6.28, sp: 0, lamb: i >= want - lambs, t: r() * 10, k: 0.92 + r() * 0.16 }); }
-    this.sheepMesh.count = this.sheep.length;
+  // The mobs drawn in each paddock follow the cattle the rules put there (p.ae, in adult equivalents): about one
+  // beast drawn for every eighty run. They hang about the waters, as cattle do.
+  updateHerd(S) {
+    const H = S.herd || {}, head = ['breeders', 'bulls', 'calves', 'steers1', 'steers2', 'steers3', 'heifers1', 'heifers2'].reduce((n, k) => n + (H[k] || 0), 0);
+    const calfShare = head > 0 ? Math.min(0.3, (H.calves || 0) / head) : 0;
+    const run = S.paddocks.filter(p => (p.owned || p.leased) && PAD_GEO[p.id] && p.ae > 20);
+    const wants = run.map(p => [p.id, Math.max(3, Math.min(58, Math.round(p.ae / 80)))]);
+    const key = wants.map(w => w.join(':')).join(',') + '|' + calfShare.toFixed(1);
+    if (this._herdKey === key) return;
+    this._herdKey = key; this.cattle = [];
+    const r = rng(wants.length * 131 + 7), SPOTS = WATER_SPOTS;
+    for (const [id, n] of wants) {
+      if (this.cattle.length + n > 380) break;
+      const mobs = SPOTS.slice(0, n > 24 ? 3 : 2).map(([u, v]) => ({ pad: id, u: u + 0.06 + (r() - 0.5) * 0.14, v: v + 0.07 + (r() - 0.5) * 0.14 }));
+      for (let i = 0; i < n; i++) { const mob = mobs[i % mobs.length]; this.cattle.push({ mob, u: mob.u + (r() - 0.5) * 0.2, v: mob.v + (r() - 0.5) * 0.2, a: r() * 6.28, sp: 0, calf: r() < calfShare, red: r() < 0.09 ? 1 : r() < 0.2 ? 2 : 0, t: r() * 10, k: 0.92 + r() * 0.16 }); }
+    }
+    const col = new THREE.Color();
+    this.cattle.forEach((c, i) => { this.cattleMesh.setColorAt(i, c.red === 1 ? col.setRGB(0.78, 0.44, 0.3) : c.red === 2 ? col.setRGB(0.8, 0.8, 0.82) : col.setRGB(1, 1, 1)); });
+    if (this.cattleMesh.instanceColor) this.cattleMesh.instanceColor.needsUpdate = true;
+    this.cattleMesh.count = this.cattle.length;
   },
-  sheepPos(s) {
-    if (s.mob.pad === '__yard') { const x = -24 + s.u * 30, z = -24 + s.v * 10; return [x - 10, z - 10]; }
-    return bilin(PAD_GEO[s.mob.pad], Math.min(0.97, Math.max(0.03, s.u)), Math.min(0.97, Math.max(0.03, s.v)));
-  },
-  updateSheep(dt, T) {
-    if (!this.sheep.length) return;
+  cattlePos(s) { return bilin(PAD_GEO[s.mob.pad], Math.min(0.97, Math.max(0.03, s.u)), Math.min(0.97, Math.max(0.03, s.v))); },
+  updateCattle(dt, T) {
+    if (!this.cattle.length) return;
     const m4 = this._m4 ||= new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
-    // A mob being worked by the dogs (gfx/moments.js) drifts the way they push it.
-    for (const m of new Set(this.sheep.map(x => x.mob))) { const w = m.worked ? 1 : 0; m.u = Math.min(0.8, Math.max(0.2, m.u + Math.sin(T * 0.05 + m.v * 9) * dt * 0.002 + w * (m.pu || 0) * dt)); m.v = Math.min(0.8, Math.max(0.2, m.v + Math.cos(T * 0.04 + m.u * 7) * dt * 0.002 + w * (m.pv || 0) * dt)); }
-    this.sheep.forEach((sh, i) => {
-      sh.t -= dt;
-      // With the dogs about, sheep bunch: they keep moving, and head for the middle of the mob.
-      if (sh.mob.worked && sh.t > 1.2) sh.t = 0.4 + Math.random() * 0.8;
-      if (sh.t < 0) { const w = sh.mob.worked; sh.t = w ? 0.8 + Math.random() * 1.2 : 2 + Math.random() * 6; sh.sp = w ? 0.022 + Math.random() * 0.012 : Math.random() < 0.4 ? 0.01 + Math.random() * 0.01 : 0; const tu = sh.mob.u - sh.u, tv = sh.mob.v - sh.v; sh.a = Math.atan2(tu, tv) + (Math.random() - 0.5) * (w ? 0.9 : 2.4); }
-      sh.u += Math.sin(sh.a) * sh.sp * dt; sh.v += Math.cos(sh.a) * sh.sp * dt;
-      const [x, z] = this.sheepPos(sh), bob = sh.sp > 0 ? Math.abs(Math.sin(T * 9 + i)) * 0.1 : 0;
-      p.set(x, heightAt(x, z) + bob, z); q.setFromAxisAngle(up, sh.a);
-      const sc = (sh.lamb ? 0.95 : 1.5) * sh.k; s.set(sc * (this.shorn && !sh.lamb ? 0.86 : 1), sc * (this.shorn && !sh.lamb ? 0.9 : 1), sc);
-      m4.compose(p, q, s); this.sheepMesh.setMatrixAt(i, m4);
+    // A mob being worked (by the dogs in gfx/moments.js, or by the helicopter in a muster) drifts the way it is pushed.
+    for (const m of new Set(this.cattle.map(x => x.mob))) { const w = m.worked ? 1 : 0; m.u = Math.min(0.85, Math.max(0.15, m.u + Math.sin(T * 0.05 + m.v * 9) * dt * 0.002 + w * (m.pu || 0) * dt)); m.v = Math.min(0.85, Math.max(0.15, m.v + Math.cos(T * 0.04 + m.u * 7) * dt * 0.002 + w * (m.pv || 0) * dt)); }
+    this.cattle.forEach((c, i) => {
+      c.t -= dt;
+      // Worked cattle bunch: they keep walking, and head for the middle of the mob.
+      if (c.mob.worked && c.t > 1.2) c.t = 0.4 + Math.random() * 0.8;
+      if (c.t < 0) { const w = c.mob.worked; c.t = w ? 0.8 + Math.random() * 1.2 : 3 + Math.random() * 8; c.sp = w ? (this.anim ? 0.13 : 0.03) + Math.random() * 0.015 : Math.random() < 0.35 ? 0.008 + Math.random() * 0.008 : 0; const tu = c.mob.u - c.u, tv = c.mob.v - c.v; c.a = Math.atan2(tu, tv) + (Math.random() - 0.5) * (w ? 0.7 : 2.6); }
+      c.u += Math.sin(c.a) * c.sp * dt; c.v += Math.cos(c.a) * c.sp * dt;
+      const [x, z] = this.cattlePos(c), bob = c.sp > 0 ? Math.abs(Math.sin(T * 6 + i)) * 0.06 : 0;
+      p.set(x, heightAt(x, z) + bob, z); q.setFromAxisAngle(up, c.a);
+      s.setScalar((c.calf ? 0.85 : 1.45) * c.k);
+      m4.compose(p, q, s); this.cattleMesh.setMatrixAt(i, m4);
     });
-    this.sheepMesh.instanceMatrix.needsUpdate = true;
+    this.cattleMesh.instanceMatrix.needsUpdate = true;
   },
 
-  // Kangaroos: mobs at the timbered edges of the farm and out past the boundary, grazing and bounding about.
+  // Kangaroos: mobs at the edges of the run and out past the boundary, grazing and bounding about.
   // In a dry year they come in at dusk: from late afternoon to first light some of the mobs bound in over the
   // fences to graze the nearest paddock, and go back to the timber in the morning. The drier it is the more of
   // them come, and in a real dry run (or a drought) a few extra mobs turn up from out in the edge country.
   buildRoos() {
     const r = rng(616), homes = [[-232, 40, 26], [-226, 150, 22], [232, -110, 26], [215, 150, 24], [-120, 262, 24], [-90, -300, 40], [260, -330, 36], [-330, 260, 30], [380, 60, 34]];
-    const nearestPad = (x, z) => Object.keys(PAD_GEO).sort((a, b) => { const [ax, az] = bilin(PAD_GEO[a], 0.5, 0.5), [bx, bz] = bilin(PAD_GEO[b], 0.5, 0.5); return Math.hypot(ax - x, az - z) - Math.hypot(bx - x, bz - z); })[0];
+    const nearestPad = (x, z) => Object.keys(PAD_GEO).filter(id => id !== 'outstation').sort((a, b) => { const [ax, az] = bilin(PAD_GEO[a], 0.5, 0.5), [bx, bz] = bilin(PAD_GEO[b], 0.5, 0.5); return Math.hypot(ax - x, az - z) - Math.hypot(bx - x, bz - z); })[0];
     this.roos = []; this.rooMobs = [];
     const mob = (hx, hz, rad, dry, n, rr) => { const m = { hx, hz, rad, dry, pad: nearestPad(hx, hz), pu: 0.25 + rr() * 0.5, pv: 0.25 + rr() * 0.5, raid: dry ? 0 : rr(), in: false, show: !dry }; this.rooMobs.push(m); return m; };
     for (const [hx, hz, rad] of homes) { const m = mob(hx, hz, rad, false, 0, () => 0.5); for (let i = 0; i < 5 + Math.floor(r() * 4); i++) { const x = hx + (r() - 0.5) * rad, z = hz + (r() - 0.5) * rad; this.roos.push({ mob: m, hx, hz, rad, x, z, a: r() * 6.28, tx: x, tz: z, hop: 0, t: r() * 12, big: r() < 0.25 ? 1.25 : 0.9 + r() * 0.2 }); } }

@@ -5,19 +5,19 @@
 //
 // The mix follows the day and the year (see mixNow):
 //   dawn   birds loud, the mob calling, still air that carries a long way
-//   midday in the heat the birds go quiet, the sheep camp under the trees, cicadas take over
+//   midday in the heat the birds go quiet, the cattle camp under the trees, cicadas take over
 //   dusk   kookaburras, the mob restless again, the first crickets
 //   night  crickets (faster on a warm night, almost none in winter), frogs, owls; the windmill carries further
-//   spring lambs calling for their mothers; summer cicadas and fast crickets; winter thin and quiet
+//   calves calling for their mothers late in the year; cicadas and fast crickets through the wet; the dry thin and quiet
 // Distance: each source has a position on the farm. The ear is where the camera is looking (or where you stand
 // on a walk), so zooming in on the windmill brings its creak close, and a mob across the farm is a faint, dull
-// bleat in the open-air reverb. Sounds carry further in still night air and less in a strong wind.
-// Volumes: land sounds go through the Ambience slider; the gate, ute, tractor and siren through Effects.
+// low in the open-air reverb. Sounds carry further in still night air and less in a strong wind.
+// Volumes: land sounds go through the Ambience slider; the gate, ute, helicopter, road train and siren through Effects.
 const R = Math.random, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 // Where things are (from gfx/buildings.js and gfx/layout.js).
-export const SPOTS = { windmill: [2, -46], yard: [12, 8], gate: [-2, 30], house: [24, 14], road: [4, 300] };
-// Mean air temperature by month (January first) for a NSW tableland farm: crickets and cicadas follow it.
-const TEMP = [30, 29, 26, 21, 17, 14, 13, 15, 18, 22, 25, 28];
+export const SPOTS = { windmill: [2, -46], yard: [30, 12], gate: [-2, 30], house: [24, 14], road: [4, 300] };
+// Mean air temperature by month (January first) on the Barkly Tableland: crickets and cicadas follow it.
+const TEMP = [31, 30, 29, 26, 22, 19, 18, 21, 26, 30, 32, 32];
 
 export const LandMethods = {
   // ---------- Where the ear is ----------
@@ -28,7 +28,7 @@ export const LandMethods = {
     const e = this.ear || { x: 0, z: 40, fx: 0, fz: -1 }, dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz) || 1, fl = Math.hypot(e.fx, e.fz) || 1;
     return { dist: d / reach, pan: clamp(((dx * -e.fz + dz * e.fx) / (d * fl)) * 0.85 * clamp(d / 30), -1, 1) };
   },
-  // The mobs, as the world has them: [{ x, z, n, lambs }] (lambs is the share of lambs, 0 to 1).
+  // The mobs, as the world has them: [{ x, z, n, calves }] (calves is the share of calves, 0 to 1).
   setMobs(list) { this.mobs = list || []; },
 
   // ---------- The mix ----------
@@ -37,7 +37,7 @@ export const LandMethods = {
     const band = (a, b, f = 1) => clamp((h - a) / f) * clamp((b - h) / f);
     const dawn = band(4.8, 8.6, 0.8), dusk = band(17, 20.2, 0.8), night = h < 5.4 || h > 19.9 ? 1 : 0, day = band(6, 19.5, 2);
     const temp = TEMP[m] + 7 * Math.cos(((h - 15) / 24) * Math.PI * 2) + heat * 6;
-    const spring = [8, 9, 10].includes(m), winter = [5, 6, 7].includes(m), summer = [11, 0, 1].includes(m);
+    const spring = [10, 11, 0].includes(m), winter = [5, 6, 7].includes(m), summer = [11, 0, 1, 2].includes(m); // 'spring' here is calving time
     const noonHeat = band(11, 16, 1) * clamp((temp - 27) / 8);
     return {
       dawn, dusk, night, day, temp, spring, winter, summer, noonHeat,
@@ -100,42 +100,90 @@ export const LandMethods = {
   // ---------- The mobs ----------
   mobTick(mix) {
     const list = this.mobs;
-    if (!list || !list.length) { if (R() < (this.scene.drought ? 0.05 : 0.03) * mix.stock) this.sheep(); return; }
+    if (!list || !list.length) { if (R() < (this.scene.drought ? 0.05 : 0.03) * mix.stock) this.cattle(); return; }
     for (const m of list) {
       if (!m.n) continue;
-      const p = this.at(m.x, m.z, 520); if (p.dist > 1.3) continue;
-      // A big mob calls more often; a hungry one (drought) more again.
-      if (R() < 0.022 * Math.min(2.2, Math.sqrt(m.n / 12)) * mix.stock * (this.scene.drought ? 1.6 : 1)) this.bleat(p.dist + R() * 0.06, clamp(p.pan + (R() - 0.5) * 0.3, -1, 1), R() < (m.lambs || 0) * (mix.spring ? 1.4 : 1));
+      const p = this.at(m.x, m.z, 620); if (p.dist > 1.3) continue;
+      // A big mob calls more often; a hungry one (a failed wet) more again.
+      if (R() < 0.02 * Math.min(2.2, Math.sqrt(m.n / 8)) * mix.stock * (this.scene.drought ? 1.6 : 1)) this.low(p.dist + R() * 0.06, clamp(p.pan + (R() - 0.5) * 0.3, -1, 1), R() < (m.calves || 0) * (mix.spring ? 1.4 : 1));
     }
   },
-  // Dogs working a mob: it goes up in a ragged chorus, ewes and lambs calling to each other.
+  // A mob being worked (the helicopter overhead, or the dogs behind them): cows and calves calling to each other.
   stir(x, z) {
     if (!this.on || !this.ctx) return;
     let best = null, bd = 1e9; for (const m of this.mobs || []) { const d = Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; best = m; } }
-    const sx = best && bd < 160 ? best.x : x, sz = best && bd < 160 ? best.z : z, p = this.at(sx, sz, 520); if (p.dist > 1.3) return;
-    const n = 3 + Math.floor(R() * 5), lambs = best?.lambs || 0;
-    for (let i = 0; i < n; i++) setTimeout(() => this.bleat(p.dist + R() * 0.08, clamp(p.pan + (R() - 0.5) * 0.5, -1, 1), R() < lambs * 1.3), 300 + i * (250 + R() * 500));
-    // Someone opens the gate to move them along.
-    if (R() < 0.5) setTimeout(() => this.gate(p.dist * 0.9, p.pan), 2500 + R() * 3000);
+    const sx = best && bd < 160 ? best.x : x, sz = best && bd < 160 ? best.z : z, p = this.at(sx, sz, 620); if (p.dist > 1.3) return;
+    const n = 3 + Math.floor(R() * 4), calves = best?.calves || 0.2;
+    for (let i = 0; i < n; i++) setTimeout(() => this.low(p.dist + R() * 0.08, clamp(p.pan + (R() - 0.5) * 0.5, -1, 1), R() < calves * 1.3), 300 + i * (500 + R() * 900));
   },
-  // One sheep: a ewe's low, wobbling "baa", or a lamb's high, thin one. Through two formants and a little nasal hiss.
-  bleat(dist = 0.5, pan = 0, lamb = false) {
-    if (!lamb && this.playBuf('sheep-distant', this.amb, 0.35, pan, dist)) return;
-    const c = this.ctx, t = c.currentTime + 0.05, d = lamb ? 0.35 + R() * 0.3 : 0.55 + R() * 0.45, f0 = lamb ? 430 + R() * 140 : 200 + R() * 70;
-    const o = c.createOscillator(), vib = c.createOscillator(), vg = c.createGain(), g = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), f3 = c.createBiquadFilter(), mix = c.createGain(), lp = c.createBiquadFilter();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 0.92, t); o.frequency.linearRampToValueAtTime(f0 * 1.06, t + d * 0.25); o.frequency.linearRampToValueAtTime(f0 * 0.86, t + d);
-    vib.frequency.value = lamb ? 11 + R() * 4 : 6 + R() * 3; vg.gain.value = f0 * (lamb ? 0.06 : 0.05); vib.connect(vg).connect(o.frequency);
-    // "b" closed, opening to "aa", closing a touch at the end.
-    f1.type = 'bandpass'; f1.Q.value = 4; f1.frequency.setValueAtTime(420, t); f1.frequency.linearRampToValueAtTime(lamb ? 950 : 760, t + 0.08); f1.frequency.linearRampToValueAtTime(lamb ? 820 : 640, t + d);
-    f2.type = 'bandpass'; f2.Q.value = 5; f2.frequency.setValueAtTime(900, t); f2.frequency.linearRampToValueAtTime(lamb ? 1700 : 1250, t + 0.08);
-    f3.type = 'bandpass'; f3.Q.value = 6; f3.frequency.value = lamb ? 3000 : 2500; lp.type = 'lowpass'; lp.frequency.value = lamb ? 3600 : 2400;
-    this.env(g, t, lamb ? 0.014 : 0.018, 0.05, d);
-    o.connect(f1).connect(mix); o.connect(f2).connect(mix); o.connect(f3); const f3g = c.createGain(); f3g.gain.value = 0.3; f3.connect(f3g).connect(mix); mix.connect(lp).connect(g);
-    this.place(g, dist, pan); o.start(t); vib.start(t); o.stop(t + d + 0.2); vib.stop(t + d + 0.2);
+  // One beast: a cow's long, low bellow that rises and falls away, or a calf's shorter, higher bawl. A sawtooth
+  // (the voice) through two moving formants, "mm" opening to "ooh", with a little roughness on a cow.
+  low(dist = 0.5, pan = 0, calf = false) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + 0.05, d = calf ? 0.5 + R() * 0.4 : 1.1 + R() * 0.9, f0 = calf ? 230 + R() * 70 : 92 + R() * 34;
+    const o = c.createOscillator(), vib = c.createOscillator(), vg = c.createGain(), g = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), mix = c.createGain(), lp = c.createBiquadFilter();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * 0.8, t); o.frequency.linearRampToValueAtTime(f0 * (calf ? 1.12 : 1.22), t + d * 0.35); o.frequency.linearRampToValueAtTime(f0 * 0.74, t + d);
+    // The rough flutter in a cow's voice.
+    vib.frequency.value = calf ? 9 + R() * 4 : 24 + R() * 10; vg.gain.value = f0 * (calf ? 0.03 : 0.045); vib.connect(vg).connect(o.frequency);
+    f1.type = 'bandpass'; f1.Q.value = 3; f1.frequency.setValueAtTime(calf ? 420 : 260, t); f1.frequency.linearRampToValueAtTime(calf ? 760 : 480, t + d * 0.3); f1.frequency.linearRampToValueAtTime(calf ? 600 : 340, t + d);
+    f2.type = 'bandpass'; f2.Q.value = 4; f2.frequency.setValueAtTime(calf ? 1300 : 800, t); f2.frequency.linearRampToValueAtTime(calf ? 1700 : 1050, t + d * 0.3); f2.frequency.linearRampToValueAtTime(calf ? 1400 : 850, t + d);
+    lp.type = 'lowpass'; lp.frequency.value = calf ? 3000 : 1900; mix.gain.value = 1;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(calf ? 0.016 : 0.024, t + d * 0.22); g.gain.setValueAtTime(calf ? 0.016 : 0.024, t + d * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.15);
+    const f2g = c.createGain(); f2g.gain.value = 0.55;
+    o.connect(f1).connect(mix); o.connect(f2).connect(f2g).connect(mix); mix.connect(lp).connect(g);
+    this.place(g, dist, pan); o.start(t); vib.start(t); o.stop(t + d + 0.3); vib.stop(t + d + 0.3);
+  },
+  // Any beast, somewhere out on the run.
+  cattle() { this.low(0.3 + R() * 0.6, R() * 1.2 - 0.6, R() < 0.15); },
+
+  // ---------- The mustering helicopter ----------
+  // A small piston helicopter working a paddock: the two-bladed rotor's slap (noise chopped at the blade rate),
+  // a thump under it and the engine's drone. Call heli(true, x, z) as it moves; heli(false) when it lands.
+  heli(on, x = 0, z = 0) {
+    if (!this.ctx) return;
+    if (!on) { const h = this.chopper; this.chopper = null; if (h) h.stop(); return; }
+    if (!this.on) return;
+    const c = this.ctx, p = this.at(x, z, 650);
+    if (!this.chopper) {
+      const out = c.createGain(); out.gain.value = 0;
+      const nz = this.src(this.white), bf = c.createBiquadFilter(), chop = c.createGain(), blade = c.createOscillator(), bg = c.createGain();
+      bf.type = 'bandpass'; bf.frequency.value = 700; bf.Q.value = 0.6; chop.gain.value = 0.45; blade.type = 'sawtooth'; blade.frequency.value = 17.5; bg.gain.value = 0.45;
+      blade.connect(bg).connect(chop.gain); nz.connect(bf).connect(chop).connect(out);
+      const th = c.createOscillator(), tg = c.createGain(), tb = c.createGain(); th.type = 'triangle'; th.frequency.value = 70; tg.gain.value = 0.5; tb.gain.value = 0.5; blade.connect(tb).connect(tg.gain); th.connect(tg).connect(out);
+      const en = c.createOscillator(), ef = c.createBiquadFilter(), eg = c.createGain(); en.type = 'sawtooth'; en.frequency.value = 88; ef.type = 'lowpass'; ef.frequency.value = 520; eg.gain.value = 0.3; en.connect(ef).connect(eg).connect(out);
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5000; const pn = c.createStereoPanner ? c.createStereoPanner() : null;
+      let node = out; if (pn) node = out.connect(pn); node.connect(lp).connect(this.fx);
+      const send = c.createGain(); send.gain.value = 0.2; lp.connect(send).connect(this.air || this.fx);
+      for (const s of [nz, blade, th, en]) s.start();
+      this.chopper = { out, lp, pn, blade, stop: () => { const t = c.currentTime; out.gain.setTargetAtTime(0, t, 0.8); setTimeout(() => { for (const s of [nz, blade, th, en]) try { s.stop(); } catch { /* gone */ } try { lp.disconnect(); send.disconnect(); } catch { /* gone */ } }, 3500); } };
+    }
+    const h = this.chopper, t = c.currentTime, far = clamp(p.dist + Math.max(0, this.far || 0));
+    h.lp.frequency.setTargetAtTime(500 + 6500 * Math.exp(-far * 2.4), t, 0.3); if (h.pn) h.pn.pan.setTargetAtTime(clamp(p.pan, -0.9, 0.9), t, 0.3);
+    // The blade slap comes and goes as the machine turns towards and away from the ear.
+    h.blade.frequency.setTargetAtTime(17.5 + Math.sin(t * 0.6) * 0.5, t, 0.5); h.out.gain.setTargetAtTime(0.085 / (1 + far * 2.6), t, 0.5);
+  },
+
+  // ---------- The road train ----------
+  // A prime mover and three trailers pulling out with a load: air brakes let go, then a big diesel working up
+  // through the gears. Call truck(true, x, z) as it moves; truck(false) once it has gone.
+  truck(on, x = 0, z = 0) {
+    if (!this.ctx) return;
+    if (!on) { const e = this.roadTrain; this.roadTrain = null; if (e) e.stop(3); return; }
+    if (!this.on) return;
+    const p = this.at(x, z, 600), c = this.ctx;
+    if (!this.roadTrain) {
+      this.roadTrain = this.diesel(this.fx, p.dist, p.pan); this.roadTrain.t0 = c.currentTime;
+      // Air brakes releasing: a short hiss.
+      const s = this.src(this.white, false), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + 0.05; f.type = 'highpass'; f.frequency.value = 3200;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.03, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); s.connect(f).connect(g); this.place(g, p.dist, p.pan, this.fx); s.start(t, R()); s.stop(t + 0.8);
+    }
+    const e = this.roadTrain, lv = e.put(Math.min(1.2, p.dist), p.pan), age = c.currentTime - e.t0;
+    // Up through the gears: the revs climb and drop back with each change.
+    e.set(950 + 520 * ((age / 3.2) % 1) + R() * 30, 0.95, 0.075 * lv, 0.5);
   },
 
   // ---------- Gates ----------
-  // A steel farm gate: the chain and latch, the hinge groaning as it swings, then the clang as it shuts.
+  // A steel station gate: the chain and latch, the hinge groaning as it swings, then the clang as it shuts.
   gate(dist = 0.15, pan = 0) {
     if (!this.on || !this.ctx) return;
     if (this.playBuf('gate', this.fx, 0.5, pan)) return;

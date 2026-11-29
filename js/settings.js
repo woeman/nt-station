@@ -1,13 +1,13 @@
 // Player settings: stored per browser, applied to the page, the sound and the scene.
-const KEY = 'kurrajong-settings';
+const KEY = 'bullwaddy-settings', CINE = 'bullwaddy-cinematic';
 const DEF = { master: 0.8, music: 0.5, ambience: 0.8, effects: 0.8, ui: 0.6, motion: 'system', cinematic: 'full', scale: 1, contrast: false, colours: 'standard', captions: false };
 let cur = { ...DEF };
 try { Object.assign(cur, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* defaults */ }
-try { const c = localStorage.getItem('kurrajong-cinematic'); if (c) cur.cinematic = c; } catch { /* defaults */ }
+try { const c = localStorage.getItem(CINE); if (c) cur.cinematic = c; } catch { /* defaults */ }
 const subs = new Set();
 export const settings = {
   get: k => cur[k], all: () => ({ ...cur }),
-  set(k, v) { cur[k] = v; try { localStorage.setItem(KEY, JSON.stringify(cur)); if (k === 'cinematic') localStorage.setItem('kurrajong-cinematic', v); } catch { /* not saved */ } apply(); subs.forEach(f => f(k, v)); },
+  set(k, v) { cur[k] = v; try { localStorage.setItem(KEY, JSON.stringify(cur)); if (k === 'cinematic') localStorage.setItem(CINE, v); } catch { /* not saved */ } apply(); subs.forEach(f => f(k, v)); },
   on(f) { subs.add(f); },
   reduced() { return cur.motion === 'on' || (cur.motion === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches); },
 };
@@ -36,6 +36,6 @@ export function settingsHtml({ quality, soundOn }) {
     <div class="set-row"><div class="k"><b>Sound captions</b><span>Writes important sounds on screen: thunder, rain, dogs, visitors, birds. Works with the sound on, even at zero volume.</span></div>${seg('captions', [[false, 'Off'], [true, 'On']])}</div>
     <h3>Sound</h3>
     <div class="set-row"><div class="k"><b>Sound</b><span>Wind in the gums, birds, rain on the iron.</span></div><div class="seg"><button data-set="sound" data-v="on" aria-pressed="${soundOn}">On</button><button data-set="sound" data-v="off" aria-pressed="${!soundOn}">Off</button></div></div>
-    ${vol('master', 'Master volume', 'Everything at once')}${vol('music', 'Music', 'Sparse scored cues. Set to zero for no music')}${vol('ambience', 'Ambience', 'Wind, birds, sheep, rain, nights')}${vol('effects', 'Effects', 'Machinery, gates, thunder')}${vol('ui', 'Interface', 'Paper, clicks and stamps')}
+    ${vol('master', 'Master volume', 'Everything at once')}${vol('music', 'Music', 'Sparse scored cues. Set to zero for no music')}${vol('ambience', 'Ambience', 'Wind, birds, cattle, rain, nights')}${vol('effects', 'Effects', 'Machinery, gates, thunder')}${vol('ui', 'Interface', 'Paper, clicks and stamps')}
     <div class="btns" style="margin-top:18px"><button class="btn primary" data-set="close">Done</button></div>`;
 }

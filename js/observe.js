@@ -1,22 +1,24 @@
-// Observation mode: the interface steps aside and the farm is shown through a set of composed shots.
+// Observation mode: the interface steps aside and the station is shown through a set of composed shots.
 // C or the Observe button enters; Esc, C or Return leaves at once. The camera is free between shots.
 const $ = s => document.querySelector(s);
 
 // [label, camera position, look target, time of day (null keeps it), caption]
 const SHOTS = {
-  wide: ['The run', [330, 120, 360], [0, 0, 0], null, 'Fourteen hundred hectares of the Yarran Valley'],
-  homestead: ['Homestead', [-46, 14, 62], [-8, 4, 10], null, 'Weatherboard, iron and a deep verandah'],
-  sheds: ['Sheds and silos', [78, 16, -48], [30, 6, 6], null, 'The working heart of the place'],
-  paddocks: ['Paddocks', [-280, 38, 120], [-110, 0, 10], null, 'Creek Flat and Back Paddock'],
-  flock: ['The flock', [-60, 18, -230], [-120, 0, -110], null, 'Merino ewes on Top Hill'],
-  creek: ['Creek line', [-150, 14, 250], [-190, 0, 150], null, 'River red gums along the creek'],
-  dam: ['House dam', [6, 10, -48], [-24, 0, -16], null, 'Windmill, trough and dam'],
+  wide: ['The run', [330, 120, 360], [0, 0, 0], null, 'Bullwaddy Station, on the Barkly Tableland'],
+  homestead: ['Homestead', [70, 16, 78], [14, 4, 14], null, 'A long, low house under iron, with shade on every side'],
+  yards: ['Yards', [78, 14, 44], [30, 2, 12], null, 'Steel yards and the loading ramp'],
+  strip: ['Airstrip', [22, 20, 214], [-28, 2, 112], null, 'The strip, the windsock and the road out'],
+  downs: ['Downs', [250, 34, 110], [115, 0, 19], null, 'Mitchell grass on Brolga Plain'],
+  mob: ['The mob', [60, 16, -40], [9, 0, -112], null, 'Brahman breeders at Number 7 Bore'],
+  bore: ['A bore', [-150, 12, -92], [-121, 3, -128], null, 'Pump, tank and trough: the grass is only worth what the water reaches'],
+  creek: ['Creek', [-110, 16, 70], [-190, 0, 20], null, 'Coolibahs along the channels'],
+  nest: ['Turkey nest', [-78, 18, 192], [-118, 2, 150], null, 'An earth tank holding water for the dry'],
   sky: ['Weather', [120, 8, 330], [0, 60, -200], null, 'Watching the sky'],
-  dawn: ['Sunrise', [-260, 26, 280], [40, 10, -60], 6.55, 'First light over the valley'],
-  dusk: ['Sunset', [260, 30, -140], [-60, 8, 80], 17.55, 'Last light on the paddocks'],
-  night: ['Night', [160, 70, 220], [0, 0, 0], 22.5, 'The Milky Way over the farm'],
+  dawn: ['Sunrise', [-260, 26, 280], [40, 10, -60], 6.55, 'First light on the downs'],
+  dusk: ['Sunset', [260, 30, -140], [-60, 8, 80], 17.9, 'Last light, and the dust settling'],
+  night: ['Night', [160, 70, 220], [0, 0, 0], 22.5, 'The Milky Way over the station'],
 };
-const ORDER = ['wide', 'homestead', 'sheds', 'paddocks', 'flock', 'creek', 'dam', 'sky', 'dawn', 'dusk', 'night'];
+const ORDER = ['wide', 'homestead', 'yards', 'strip', 'downs', 'mob', 'bore', 'creek', 'nest', 'sky', 'dawn', 'dusk', 'night'];
 
 export class Observer {
   constructor(world, { canEnter = () => true, onEnter, onExit } = {}) {

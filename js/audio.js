@@ -3,7 +3,7 @@
 // a recording in assets/audio (see ART_ASSET_SPEC.md) replaces the matching layer when it is installed.
 // Music is sparse and lives in music.js: scored cues that follow the land, with long silences between.
 //
-// Distance: every call from the land (birds, sheep, the windmill, frogs, thunder) is placed at a distance. Far
+// Distance: every call from the land (birds, cattle, the windmill, frogs, thunder) is placed at a distance. Far
 // sounds are quieter, duller and wetter (an open-air reverb), and a strong wind masks them. Zooming the camera
 // out moves the listener up and away; a walk brings everything close. The weather mood (dust, storm, heat, from
 // js/country.js) adds its own layers: a dust storm's roar and sand hiss, wind singing in the fence wire, cicadas
@@ -79,7 +79,7 @@ export class Sound {
       const r = await Art.resolve(`audio:${k}`); if (!r || !this.ctx) continue;
       try { const buf = await this.ctx.decodeAudioData(r.url.slice(0)); const s = this.src(buf), g = this.ctx.createGain(); g.gain.value = lvl; s.connect(g).connect(this[gainName]); s.start(); this.loops[k] = s; this.synthOff(gainName); } catch { /* keep the synth */ }
     }
-    for (const k of ['magpies', 'thunder', 'gate', 'kookaburra', 'cockatoos', 'sheep-distant', 'windmill', 'radio-static']) {
+    for (const k of ['magpies', 'thunder', 'gate', 'kookaburra', 'cockatoos', 'windmill', 'radio-static']) {
       const r = await Art.resolve(`audio:${k}`); if (!r || !this.ctx) continue;
       try { this.loops[k] = await this.ctx.decodeAudioData(r.url.slice(0)); } catch { /* keep the synth */ }
     }
@@ -97,7 +97,7 @@ export class Sound {
   toggle() { this.on ? this.stop() : this.start(); return this.on; }
   setRain(k) { if (!this.ctx) return; const t = this.ctx.currentTime; this.rainGain.gain.setTargetAtTime(0.2 * k, t, 0.4); this.rumbleGain.gain.setTargetAtTime(0.12 * k, t, 0.6); this.rainK = k; }
   setWind(k) { if (!this.ctx) return; const t = this.ctx.currentTime; this.windGain.gain.setTargetAtTime((0.1 + 0.15 * k + 0.12 * (this.scene.dust || 0)) * (1 + Math.max(0, this.far) * 1.2), t, 0.8); }
-  // A tractor at work during the month: a diesel pulling hard, out in a paddock, its revs wandering with the load.
+  // Plant at work during the month (the grader, the bore run): a diesel pulling hard, out in a paddock, its revs wandering with the load.
   machinery(on, x, z, after = 0) {
     if (!this.ctx) return;
     this.dieselGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
@@ -263,15 +263,6 @@ export class Sound {
       this.env(g, t, 0.012, 0.006, d); o.connect(g); this.place(g, Math.min(1, dist + R() * 0.1), Math.max(-1, Math.min(1, pan + (R() - 0.5) * 0.5))); o.start(t); o.stop(t + d + 0.05);
     }
   }
-  // A distant Merino: a bleat through two formants with a slight wobble.
-  sheep() {
-    if (this.playBuf('sheep-distant', this.amb, 0.35, R() * 1.2 - 0.6)) return;
-    const c = this.ctx, t = c.currentTime + 0.05, d = 0.5 + R() * 0.4, o = c.createOscillator(), vib = c.createOscillator(), vg = c.createGain(), g = c.createGain(), f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(), mix = c.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(260 + R() * 80, t); o.frequency.linearRampToValueAtTime(220 + R() * 40, t + d); vib.frequency.value = 7 + R() * 3; vg.gain.value = 12; vib.connect(vg).connect(o.frequency);
-    f1.type = 'bandpass'; f1.frequency.value = 700; f1.Q.value = 4; f2.type = 'bandpass'; f2.frequency.value = 1200; f2.Q.value = 5; mix.gain.value = 1;
-    this.env(g, t, 0.016, 0.06, d); o.connect(f1).connect(mix); o.connect(f2).connect(mix); const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; mix.connect(lp).connect(g);
-    this.place(g, 0.3 + R() * 0.6, R() * 1.2 - 0.6); o.start(t); vib.start(t); o.stop(t + d + 0.2); vib.stop(t + d + 0.2);
-  }
   owl() {
     const c = this.ctx, t = c.currentTime + 0.05; for (let i = 0; i < 2; i++) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(420, t + i * 0.6); o.frequency.linearRampToValueAtTime(380, t + i * 0.6 + 0.35); this.env(g, t + i * 0.6, 0.02, 0.05, 0.35); o.connect(g); this.place(g, 0.5, 0.5); o.start(t + i * 0.6); o.stop(t + i * 0.6 + 0.5); }
   }
@@ -372,7 +363,7 @@ export class Sound {
   swell(k = 1) { if (!this.on || !this.ctx) return; const c = this.ctx, t = c.currentTime, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter(); o.type = 'sine'; o.frequency.value = 55; o2.type = 'sine'; o2.frequency.value = 82.4; f.type = 'lowpass'; f.frequency.value = 300; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05 * k, t + 1.6); g.gain.linearRampToValueAtTime(0.0001, t + 5.5); o.connect(f); o2.connect(f); f.connect(g).connect(this.fx); o.start(t); o2.start(t); o.stop(t + 6); o2.stop(t + 6); }
   cue(kind, id) {
     if (!this.on) return;
-    if (id === 'fire') this.brigade();
+    // No town siren out here: the nearest brigade is hours away.
     if (kind === 'major') { this.swell(1); this.paper(0.8); if (id === 'fire' || id === 'flood') this.thunder(0.4); }
     else if (kind === 'minor') this.paper(1);
     else if (kind === 'paper') this.paper(1.2);

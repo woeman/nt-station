@@ -1,14 +1,14 @@
 {
-  "name": "kurrajong-downs",
+  "name": "nt-station",
   "private": true,
   "type": "module",
-  "description": "Kurrajong Downs: an Australian agricultural simulation. The game runs from index.html with no build; these scripts are optional tools.",
+  "description": "Bullwaddy Station: a Northern Territory cattle station simulation on the Barkly Tableland. The game runs from index.html with no build; these scripts are optional tools.",
   "scripts": {
     "build": "node tools/build-standalone.mjs",
     "build:web": "node tools/build-web.mjs",
     "scan": "node tools/scan-assets.mjs",
     "spec": "node tools/gen-art-spec.mjs",
-    "test": "node tests/sim-regression.mjs --story && node tests/story-smoke.mjs && node tests/saves-test.mjs && node tests/linked-test.mjs",
+    "test": "node --test tests/*.test.mjs",
     "build:linked": "node tools/build-linked.mjs"
   },
   "devDependencies": {

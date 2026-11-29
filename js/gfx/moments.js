@@ -1,7 +1,7 @@
-// Small moments on the farm: Tom's two working dogs, and now and then a vehicle on the road.
+// Small moments on the station: two working dogs, and now and then a vehicle on the road.
 //
-// Bess and Nugget, Tom's kelpies, lie by the kennel most of the time. Every minute or two they go out to one of
-// the mobs, cast wide round it, bunch it and ease it along, then trot home. The sheep listen to them.
+// The dogs lie by the kennel most of the time. Every minute or two they go out to one of the nearer mobs,
+// cast wide round it, bunch it and ease it along, then trot home. The cattle mind them.
 //
 // A ute (or, in story mode once the Carrow Road crossing is fixed, Rhonda's school bus) comes up the road from the
 // south now and then with a plume of dust behind it in dry weather. While the crossing is open it carries on west
@@ -67,7 +67,7 @@ export const MomentMethods = {
     const J = this.dogJob;
     J.t -= dt;
     if (J.mode === 'rest' && J.t < 0 && !this.anim) {
-      const mobs = [...new Set((this.sheep || []).map(s => s.mob))].filter(m => m.pad !== '__yard');
+      const mobs = [...new Set((this.cattle || []).map(s => s.mob))].filter(m => ['house', 'brolga', 'seven', 'coolibah', 'turkey'].includes(m.pad));
       if (mobs.length) { J.mob = mobs[Math.floor(Math.random() * mobs.length)]; J.mode = 'out'; J.t = 40; J.dir = Math.random() * 6.28; }
       else J.t = 30;
     }
@@ -145,7 +145,7 @@ export const MomentMethods = {
     if (!P) {
       this.passWait -= dt;
       if (this.passWait > 0 || this.anim || this.walkState) return;
-      const open = this.crossingOpen(), story = !!globalThis.__kdStory;
+      const open = this.crossingOpen(), story = false;
       const bus = story && open && Math.random() < 0.35;
       const through = open && (bus || Math.random() < 0.7);
       const path = through ? THROUGH : CALL;

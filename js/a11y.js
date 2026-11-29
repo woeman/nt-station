@@ -8,32 +8,32 @@ const $ = s => document.querySelector(s);
 
 // ---------- Paddock states: a shape for each, and colours that hold up for colour-blind players ----------
 // Okabe and Ito's palette, picked so every pair differs in lightness as well as hue.
-const CB = { wheat: '#E69F00', barley: '#F0E442', canola: '#56B4E9', sorghum: '#D55E00', pasture: '#009E73', stubble: '#C9BFA9', fallow: '#8C7F6B', neighbour: '#7B7F86' };
+const CB = { plenty: '#009E73', enough: '#56B4E9', tight: '#E69F00', short: '#D55E00', muster: '#0072B2', burnt: '#4A4A4A', fire: '#000000', empty: '#C9BFA9', neighbour: '#7B7F86' };
 export const cbOn = () => settings.get('colours') === 'cb';
-// The key for a paddock's state: the crop's id, 'sow-<crop>' while it goes in, 'pasture', 'sow-pasture',
-// 'stubble', 'fallow' or 'neighbour'. Colour is the interface's usual colour for that state.
-export function stateColour(key, colour) { if (!cbOn()) return colour; const k = key.replace(/^sow-/, ''); return CB[k] || colour; }
-// The shape, as SVG markup inside a 12-unit box. Crops are filled; the same shape hollow means it is being sown.
+// The key for a paddock's state: 'plenty', 'enough', 'tight' or 'short' (feed on hand, or land condition from best
+// to worst), 'muster' (a muster is planned), 'burnt' (early burn), 'fire' (burnt by a late fire), 'empty' (no cattle)
+// or 'neighbour'. Colour is the interface's usual colour for that state.
+export function stateColour(key, colour) { if (!cbOn()) return colour; return CB[key] || colour; }
+// The shape, as SVG markup inside a 12-unit box.
 function shapeBody(key, c) {
-  const sow = key.startsWith('sow-'), k = key.replace(/^sow-/, ''), fill = sow ? 'none' : c, sw = sow ? 1.6 : 1, st = sow ? c : 'rgba(20,18,14,.55)';
-  const a = `fill="${fill}" stroke="${st}" stroke-width="${sw}" stroke-linejoin="round"`;
-  switch (k) {
-    case 'wheat': return `<circle cx="6" cy="6" r="4.6" ${a}/>`;
-    case 'barley': return `<path d="M6 1.2L10.9 10.4H1.1Z" ${a}/>`;
-    case 'canola': return `<path d="M6 .9L11.1 6 6 11.1 .9 6Z" ${a}/>`;
-    case 'sorghum': return `<rect x="1.6" y="1.6" width="8.8" height="8.8" ${a}/>`;
-    case 'pasture': return `<path d="M2.2 10.5L3.6 4M6 10.5V2.2M9.8 10.5L8.4 4" fill="none" stroke="${c}" stroke-width="${sow ? 1.3 : 1.9}" stroke-linecap="round"${sow ? ' stroke-dasharray="1.6 1.4"' : ''}/>`;
-    case 'stubble': return `<path d="M2 10L5 2M6 10L9 2M10 10l1-3" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/>`;
-    case 'fallow': return `<circle cx="6" cy="6" r="4.2" fill="none" stroke="${c}" stroke-width="1.6"/><circle cx="6" cy="6" r="1.2" fill="${c}"/>`;
+  const a = `fill="${c}" stroke="rgba(20,18,14,.55)" stroke-width="1" stroke-linejoin="round"`;
+  switch (key) {
+    case 'plenty': return `<circle cx="6" cy="6" r="4.6" ${a}/>`;
+    case 'enough': return `<rect x="1.6" y="1.6" width="8.8" height="8.8" ${a}/>`;
+    case 'tight': return `<path d="M6 1.2L10.9 10.4H1.1Z" ${a}/>`;
+    case 'short': return `<path d="M6 .9L11.1 6 6 11.1 .9 6Z" ${a}/>`;
+    case 'muster': return `<path d="M2.2 11V1.2M2.2 1.6h7.6L7.6 4.3l2.2 2.7H2.2" fill="${c}" stroke="${c}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    case 'burnt': return `<path d="M2 10L5 2M6 10L9 2M10 10l1-3" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/>`;
+    case 'fire': return `<path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round"/>`;
+    case 'empty': return `<circle cx="6" cy="6" r="4.2" fill="none" stroke="${c}" stroke-width="1.6"/><circle cx="6" cy="6" r="1.2" fill="${c}"/>`;
     default: return `<rect x="1.8" y="1.8" width="8.4" height="8.4" fill="none" stroke="${c}" stroke-width="1.4" stroke-dasharray="2 1.6"/>`;
   }
 }
 export function glyph(key, colour, size = 11) { return `<svg class="st-g" viewBox="0 0 12 12" width="${size}" height="${size}" aria-hidden="true" focusable="false">${shapeBody(key, colour)}</svg>`; }
 export function glyphSvg(key, colour, x, y, s = 9) { return `<g transform="translate(${(x - s / 2).toFixed(1)} ${(y - s / 2).toFixed(1)}) scale(${(s / 12).toFixed(3)})" aria-hidden="true">${shapeBody(key, colour)}</g>`; }
-// The legend for the Paddocks record, so the shapes are learnable.
-export function legendHtml(CROPS, base) {
-  const items = [...Object.keys(CROPS).map(k => [k, CROPS[k].name]), ['sow-wheat', 'Being sown'], ['pasture', 'Pasture'], ['stubble', 'Stubble'], ['fallow', 'Fallow'], ['neighbour', 'Neighbour']];
-  return `<div class="st-legend" aria-label="Map key">${items.map(([k, l]) => `<span>${glyph(k, stateColour(k, base(k)), 12)}${l}</span>`).join('')}</div>`;
+// The key under the station map, so the shapes are learnable. items: [[key, label, usual colour], ...].
+export function legendHtml(items) {
+  return `<div class="st-legend" aria-label="Map key">${items.map(([k, l, c]) => `<span>${glyph(k, stateColour(k, c), 12)}${l}</span>`).join('')}</div>`;
 }
 
 // ---------- Keyboard ----------
