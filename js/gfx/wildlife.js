@@ -1,5 +1,5 @@
-// Wildlife over the farm: galah and cockatoo flocks, a pair of wedge-tailed eagles, kookaburras at the ends of
-// the day. (Kangaroos and sheep are in gfx/fauna.js, emus in gfx/scenery.js.)
+// Wildlife over the station: galah and cockatoo flocks, a pair of wedge-tailed eagles, kookaburras at the ends of
+// the day. (Kangaroos and cattle are in gfx/fauna.js, emus in gfx/scenery.js.)
 //
 // Galahs come in from somewhere off the farm, wheel once or twice over the paddock with grain or stubble on it
 // (the flock flashes pink and grey as it banks), land and feed, leapfrogging across the ground, then lift and go.
@@ -179,11 +179,11 @@ export const WildlifeMethods = {
     this.birdT = 0;
   },
 
-  // Called with the game state on each sync (from updateFlock): where the flocks can feed, and whether it's a drought.
+  // Called with the game state on each sync: where the flocks can feed (the better-grassed paddocks), and whether the wet has failed.
   syncWild(S) {
-    const feed = S.paddocks.filter(p => (p.crop && p.crop.stage > 0.7) || (!p.crop && p.sinceHarvest < 6)).map(p => p.id);
+    const feed = S.paddocks.filter(p => (p.owned || p.leased) && PAD_GEO[p.id] && this.pads[p.id]?.state?.feed > 0.5).map(p => p.id);
     const other = feed.find(id => { const c = padCentre(id); return !this.galahSpot || Math.hypot(c[0] - this.galahSpot[0], c[1] - this.galahSpot[1]) > 60; });
-    this.cockySpot = bilin(PAD_GEO[other || 'creek'], 0.4, 0.45);
+    this.cockySpot = bilin(PAD_GEO[other || 'coolibah'], 0.4, 0.45);
     this.droughtNow = S.mods ? S.mods.drought > S.t : false;
   },
 
@@ -346,10 +346,10 @@ export const WildlifeMethods = {
     e.cx = cx; e.cz = cz; e.r = 45 + R() * 30; e.dir = R() < 0.5 ? 1 : -1; e.top = 150 + R() * 90;
     e.tx = cx + e.r; e.tz = cz; e.ty = heightAt(cx, cz) + 70 + R() * 40; e.mode = 'glide'; e.t = 0;
   },
-  // Drop down over a paddock: over a feeding flock if there is one, else over a paddock with sheep or stubble.
+  // Drop down over a paddock: over a feeding flock if there is one, else over one of the paddocks.
   stoop(e) {
     const F = [this.galahF, this.cockyF].find(f => f.mode === 'feed');
-    const ids = Object.keys(PAD_GEO), [x, z] = F ? F.spot : padCentre(ids[Math.floor(R() * ids.length)]);
+    const ids = Object.keys(PAD_GEO).filter(id => id !== 'outstation'), [x, z] = F ? F.spot : padCentre(ids[Math.floor(R() * ids.length)]);
     const a = R() * TAU; e.sx = x; e.sz = z; e.tx = x - Math.cos(a) * 60; e.tz = z - Math.sin(a) * 60; e.ty = heightAt(x, z) + 26; e.mode = 'stoop'; e.t = 0;
   },
 

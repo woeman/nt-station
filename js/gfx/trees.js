@@ -32,7 +32,7 @@ export function gumGeometry(seed, kindName, lod = 0) {
       col.set([c.r, c.g, c.b], i * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    wood.push(g.toNonIndexed());
+    wood.push(g.index ? g.toNonIndexed() : g);
   };
   const cluster = (c, d) => {
     centers.push(c.clone());

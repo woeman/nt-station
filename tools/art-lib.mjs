@@ -4,7 +4,7 @@ import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url
 globalThis.innerWidth ??= 1440; globalThis.innerHeight ??= 900;
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const ASSETS = path.join(ROOT, 'assets');
-const { MANIFEST } = await import(new URL('../js/assets.js', import.meta.url).href);
+const { MANIFEST, NOT_HERE } = await import(new URL('../js/assets.js', import.meta.url).href);
 export { MANIFEST };
 export const IMG = /\.(webp|png|jpe?g)$/i, AUD = /\.(ogg|mp3)$/i;
 const MIME = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', ogg: 'audio/ogg', mp3: 'audio/mpeg' };
@@ -12,7 +12,8 @@ const MIME = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'i
 export function listFiles(root = ASSETS) {
   const out = [];
   (function walk(d) { if (!fs.existsSync(d)) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (IMG.test(e.name) || AUD.test(e.name)) out.push(path.relative(root, p).split(path.sep).join('/')); } })(root);
-  return out.sort();
+  // Pictures left over from Kurrajong Downs that the station never shows are left out of every build.
+  return out.filter(f => !(NOT_HERE && NOT_HERE.test(f))).sort();
 }
 // Which manifest entry a file belongs to, or null. Accepts the -sm small variant.
 export function entryFor(file) {

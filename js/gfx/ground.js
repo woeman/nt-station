@@ -1,4 +1,4 @@
-// The land itself: terrain shading with roads worn into it, paddock soil, water, and scattered ground cover.
+// The land itself: terrain shading with red roads worn into it, paddock soil, water, and scattered ground cover.
 import * as THREE from 'three';
 import { NOISE, GROUND, WU, patch, rng } from './shaderlib.js';
 import { PAD_GEO, CREEK, ROAD, TRACKS, YARD, DAM, outbackAt, heightAt, distPoly, smooth, lerp, inAnyPad, inQuad, nearRoad, inYard, inBuilding, FIRE_TRAIL } from './layout.js';
@@ -34,7 +34,7 @@ export function terrainMesh(low) {
   const g = new THREE.PlaneGeometry(2, 2, N, N); g.rotateX(-Math.PI / 2);
   const warp = t => Math.sign(t) * Math.pow(Math.abs(t), P) * S / 2;
   const p = g.attributes.position, col = new Float32Array(p.count * 3), wet = new Float32Array(p.count), c = new THREE.Color();
-  const wooded = new THREE.Color(0.66, 0.7, 0.6), creek = new THREE.Color(0.86, 0.94, 0.74);
+  const wooded = new THREE.Color(0.86, 0.86, 0.8), creek = new THREE.Color(0.86, 0.94, 0.74);
   for (let i = 0; i < p.count; i++) {
     const x = warp(p.getX(i)) + 6, z = warp(p.getZ(i)) + 10; p.setXYZ(i, x, heightAt(x, z), z);
     const dc = distPoly(x, z, CREEK), hill = smooth(430, 820, Math.hypot(x / 1.2, z + 20)), cr = Math.exp(-(dc * dc) / 700);
@@ -45,7 +45,7 @@ export function terrainMesh(low) {
   g.computeBoundingSphere();
   const rs = roadSegments();
   const mat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0 }), {
-    key: 'terrain', uniforms: { uSeg: { value: rs.segs }, uSegW: { value: rs.widths }, uRoad: { value: new THREE.Color('#a48b68') }, uFlower: WU.uFlower, uFrost: WU.uFrost },
+    key: 'terrain', uniforms: { uSeg: { value: rs.segs }, uSegW: { value: rs.widths }, uRoad: { value: new THREE.Color('#b06e48') }, uFlower: WU.uFlower, uFrost: WU.uFrost },
     vHead: 'attribute float aWet; varying float vWet; varying vec3 vWP; varying vec3 vWN;', vEnd: WP_V + '\nvWN = normalize(mat3(modelMatrix) * objectNormal); vWet = aWet;',
     fHead: GROUND + `varying float vWet; varying vec3 vWP; varying vec3 vWN; uniform vec4 uSeg[24]; uniform float uSegW[24]; uniform vec3 uRoad; uniform float uFlower, uFrost, uScar, uRegrow;
       ${SCAR_GLSL}
@@ -90,7 +90,7 @@ export function terrainMesh(low) {
   return mesh;
 }
 
-// Paddock surfaces: tilled rows or pasture, broken up with noise so they don't read as flat tiles.
+// Paddock surfaces: soil and grass, broken up with noise so they don't read as flat tiles.
 export function paddockMaterial(map, uni) {
   return patch(new THREE.MeshStandardMaterial({ color: 0x8a6a48, map, roughness: 0.98, polygonOffset: true, polygonOffsetFactor: -1 }), {
     key: 'paddock', uniforms: { uPast: uni.uPast, uFrost: WU.uFrost, uFlower: WU.uFlower, uScald: uni.uScald || { value: 0 }, uBurn: uni.uBurn || { value: 0 } },
@@ -103,7 +103,7 @@ export function paddockMaterial(map, uni) {
       float fl = smoothstep(0.66, 0.84, fbm3(P * 0.045 + 9.0)) * step(0.62, vnoise(P * 3.1));
       past = mix(past, mix(vec3(0.42, 0.26, 0.58), vec3(0.86, 0.74, 0.22), step(0.5, vnoise(P * 0.08))), fl * uFlower * 0.85);
       b = mix(b, past, uPast);
-      // Scalds: worn-out soil shows as pale, crusted patches and sheep pads where the paddock is tired.
+      // Scalds: country in poor condition shows as pale, bare patches and cattle pads.
       float sc = smoothstep(0.52, 0.72, fbm(P * 0.021 + 3.1)) * uScald;
       b = mix(b, vec3(0.74, 0.58, 0.43) * (0.9 + 0.2 * n2), sc * 0.75);
       // Burnt country: black ash with grey-white drifts, greening slowly from the edges.
@@ -225,7 +225,7 @@ export function shrubGeo(seed, colA = '#7d8a6a', colB = '#a5ad8f') {
   return withTop(mergeGeos(parts));
 }
 
-// Scattered tussocks, reeds, rocks, saltbush and fallen timber across the farm (not in paddocks, roads or the yard).
+// Scattered tussocks, reeds, rocks, saltbush and fallen timber across the run (not in paddocks, roads or the yard).
 export function groundCover(low, scene) {
   const out = { meshes: [] }, r = rng(808), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pv = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
   const water = (x, z) => distPoly(x, z, CREEK) < 6 || Math.hypot(x - DAM[0], z - DAM[1]) < 12;
@@ -248,9 +248,9 @@ export function groundCover(low, scene) {
     im.castShadow = shadow; im.receiveShadow = true; scene.add(im); out.meshes.push(im); return im;
   };
   // Tussocks.
-  const tus = [], want = low ? 4500 : 13000;
+  const tus = [], want = low ? 3500 : 9000;
   for (let tries = 0; tus.length < want && tries < want * 6; tries++) {
-    const x = (r() - 0.5) * 520, z = -250 + r() * 540;
+    const x = (r() - 0.5) * 520, z = -350 + r() * 640;
     if (!free(x, z)) { if (!(inAnyPad(x, z, -1.5) && !inAnyPad(x, z, 2.5) && r() < 0.45)) continue; }
     if (r() > 0.35 + 0.65 * (Math.sin(x * 0.05 + 1) * Math.cos(z * 0.043) * 0.5 + 0.5)) continue;
     tus.push([x, z, 0.8 + r() * 0.9, 0.8 + r() * 0.5, 0, 0.75 + r() * 0.45]);
@@ -264,12 +264,12 @@ export function groundCover(low, scene) {
   const reedU = { value: new THREE.Color(0.62, 0.95, 0.62) };
   const ob = grassMat.onBeforeCompile; reedMat.onBeforeCompile = sh => { ob(sh); sh.uniforms.uTint = reedU; };
   place(tussockGeo(9, 11, 1.4, 0.25), reedMat, reeds);
-  // Rocks: outcrops on Stony Rise, the creek banks and the hills.
+  // Rocks: outcrops on the Jump-Up, the creek banks and the low rises.
   const rocks = [];
   const outcrop = (cx, cz, n, rad, sc) => { for (let i = 0; i < n; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (nearRoad(x, z, 4) || inYard(x, z, 0.7) || inBuilding(x, z, 2)) continue; rocks.push([x, z, sc * (0.4 + r() * r() * 2.2), 0.8 + r() * 0.5, (r() - 0.5) * 0.4, 0.8 + r() * 0.35]); } };
   for (const [x, z] of [[120, -120], [160, -80], [100, -70], [150, -140]]) outcrop(x, z, 16, 14, 1);
   for (const [x, z] of [[-196, -150], [-208, -60], [-186, 150], [-90, 232]]) outcrop(x, z, 10, 9, 0.9);
-  for (let i = 0; i < (low ? 40 : 90); i++) { const a = r() * 6.28, d = 470 + r() * 380; outcrop(Math.cos(a) * d * 1.2, Math.sin(a) * d - 20, 6, 12, 2.4); }
+  for (let i = 0; i < (low ? 14 : 30); i++) { const a = r() * 6.28, d = 470 + r() * 380; outcrop(Math.cos(a) * d * 1.2, Math.sin(a) * d - 20, 6, 12, 2.4); }
   for (let i = 0; i < 60; i++) { const x = (r() - 0.5) * 480, z = -240 + r() * 520; if (free(x, z)) rocks.push([x, z, 0.3 + r() * 0.6, 0.7, 0, 0.9]); }
   const rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true });
   const rg = [rockGeo(3), rockGeo(8), rockGeo(13)];

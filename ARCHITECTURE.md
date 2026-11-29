@@ -1,43 +1,58 @@
 # Architecture decisions
 
-The overhaul adds a presentation layer around a simulation that already worked. The rule throughout: **the simulation decides, the presentation shows.** Nothing in the new code changes a number, a probability or the order of random draws.
+Bullwaddy Station began as a copy of Kurrajong Downs (a sheep and wheat farm in New South Wales) and was reworked into a Northern Territory cattle station on the Barkly Tableland. The layers and most of the decisions below came across with the copy. What changed: the rules (`sim.js`, `data.js`, `events.js`, `insure.js`) were rewritten for cattle and a monsoon climate, the 3D world was rebuilt as a station, story mode was removed, and saves moved to their own keys.
+
+The rule throughout: **the simulation decides, the presentation shows.** Nothing in the presentation changes a number, a probability or the order of random draws.
 
 ## Layers
 
 ```
 index.html            page skeleton (HUD, dock, drawer, modal, encounter, moment, title, observe bar)
-css/kurrajong.css     the whole style system: tokens, instruments, documents, encounters, title, observe, responsive
+css/kurrajong.css     the whole style system (the file kept its old name)
 
 js/main.js            boot, title flow, month loop, saving, settings and observation wiring
-js/sim.js             the economy and agriculture (unchanged)
-js/events.js          event definitions and their outcomes (unchanged)
-js/insure.js, data.js insurance, constants and concepts (unchanged)
+js/sim.js             the station economy: the wet and the dry, grass, water, the herd, mustering, markets, the books
+js/events.js          event definitions and their outcomes
+js/insure.js, data.js insurance, constants and concepts
 
-js/ui.js              HUD, dock, drawer records, actions (restyled; new Weather, News, People and Homestead sections)
+js/ui.js              HUD, dock, drawer records, actions
 js/scenes.js          how events, claims, reports, moments, the welcome and the ending are presented
-js/narrative.js       the cast, institutions, per-event staging, standing and the farm's story (S.story)
+js/narrative.js       the cast, institutions, per-event staging and standing (S.story)
 js/assets.js          artwork and sound registry, fallback chains and loading
 js/title.js           title sheets: new enterprise, almanac, settings, reset progress
-js/title-scene.js     the living title painting (WebGL warps of the title art, birds, dust, light)
-js/portrait-life.js   blinking, breathing, talking portraits in conversations (eye/mouth data in js/faces.js)
+js/title-scene.js     the title shot: the 3D station at last light behind the menu
+js/saves.js           three save slots and monthly autosaves, under bullwaddy- keys
 js/settings.js        player settings, stored per browser
 js/observe.js         observation mode: shots, auto tour, free camera
-js/audio.js           layered synthesised soundscape, replaceable by recordings
-js/tutorial.js        Marg's guided first year (unchanged apart from her portrait frame)
+js/moments.js         the radio line at dusk and Tom's notes on the office desk
+js/country.js         the month's look and weather mood, from the rain record
+js/audio.js, audio-land.js   synthesised soundscape: wind, birds, cattle, bores, the helicopter, the road train
+js/tutorial.js        the guided first months
 
-js/world.js           the 3D farm (extended: seasonal resting light, scalds, burnt country, drought feed, flights)
-js/gfx/atmos.js       smoke, floodwater, dust haze, dust devils, mist, camera flights, snapshots
-js/gfx/post.js        post-processing, with the new restrained grade and atmosphere terms
-js/gfx/ground.js      terrain and paddock shaders (paddocks gain scald and burn terms)
+js/world.js           the 3D station: paddocks, grass, trees, fences, the month's timelapse
+js/gfx/layout.js      where everything is: paddock outlines, creek, road, airstrip, bores
+js/gfx/station.js     bores, tanks and troughs, turkey nest, yards, airstrip, hangar, quarters, helicopter, road train
+js/gfx/buildings.js   homestead, old quarters, workshop and the yard around them
+js/gfx/fauna.js       the Brahman herd (one instanced mesh; mob size follows each paddock's stocking)
+js/gfx/atmos.js       smoke, floodwater, dust haze, mist, camera flights
+js/gfx/ground.js      terrain and ground shaders
 ```
 
 ## Decisions
 
-**Keep the simulation untouched.** `sim.js`, `events.js`, `insure.js` and `data.js` are byte-for-byte the originals except where noted below (none). Event choices still call `game.resolveEvent(id, index)` and claims still call `game.settleClaim(id, lodge)` with the same arguments. This is checked by `tests/sim-regression.mjs`, which plays five seeds to the end with scripted decisions and compares a hash of the whole saved state with the original build's.
+**The world reads the game; it never writes to it.** `world.sync(game)` runs after every change. Grass colour and height come from each paddock's feed against a normal year's growth, its land condition and the month; burnt country from `fireT` and `burnT`; the number of bores drawn from `waters`; the size of each mob from `ae`. Investments appear when owned (solar pumps, trap yards, the helicopter and hangar, the road train, new quarters, laneway fencing). The outstation block is drawn only while it is owned or leased. The month's timelapse (`world.playMonth`) shows what the month's report says happened: musters, early burns, fires and the road train leaving with sale cattle.
 
-**Narrative state lives beside the simulation, not in it.** Standing and the farm diary are stored in `S.story`, which the simulation never reads. They never draw from the game's random number generator (`S.rng`), so they cannot shift any later outcome. The regression test runs once with the story layer active and once without; both match the original books.
+**Monsoon climate.** A dry-season month with 3 mm of rain is normal, so nothing compares one month's rain with its average. `js/country.js` measures the last twelve months of rain against a normal year, the current wet against a usual wet, and the time of year.
 
-**Save compatibility.** Farms live in three save slots (`kurrajong-slot-1..3`, plus monthly autosaves `kurrajong-auto-<slot>-<time>`, see `js/saves.js`); the old single key (`kurrajong-save-v1`) is moved into slot 1 on first load. The version check (`S.v` of 1 or 2) is unchanged. Older saves have no `S.story`; it is created on load, with a first diary entry noting that earlier seasons went unrecorded, and milestones already passed are not replayed. Settings are stored separately (`kurrajong-settings`, `kurrajong-cinematic`), alongside the existing quality and sound keys.
+**Saves.** Stations live in three slots (`bullwaddy-slot-1..3`, plus monthly autosaves `bullwaddy-auto-<slot>-<time>`, see `js/saves.js`). A save must carry `game: 'station'` and the current version to load, so a Kurrajong Downs save is never read as a station.
+
+**No story mode.** `js/story.js`, `story-util.js`, `story-script.js` and `js/gfx/firescar.js` came across with the copy and are not imported by anything.
+
+**The interface is called defensively from the boot.** `js/main.js` imports the interface modules whole and steps through the month's wrap-up (moment, report, claims, events) so that a missing or failing step is skipped and the month still finishes.
+
+**Narrative state lives beside the simulation, not in it.** Standing and the station diary are stored in `S.story`, which the simulation never reads. They never draw from the game's random number generator (`S.rng`), so they cannot shift any later outcome.
+
+**Settings are stored apart from saves** (`bullwaddy-settings`, `bullwaddy-cinematic`, `bullwaddy-quality`, `bullwaddy-sound`), so deleting a station keeps them.
 
 **Staging is data.** `narrative.js` holds one `STAGE` entry per event: its tier (major encounter, minor encounter, routine dispatch), who speaks and with what expression, where the camera goes, which 3D scene effect to run, a "why it matters" line, the financial facts to show (computed from numbers the simulation already exposes), and the standing change for each choice. Adding art or tuning presentation never means touching event logic.
 
@@ -63,7 +78,7 @@ js/gfx/ground.js      terrain and paddock shaders (paddocks gain scald and burn 
 
 ## Extending
 
-- **New art:** add the file under `assets/`, run `node tools/scan-assets.mjs` (it flags misnamed files), reload. For the single file, run `node tools/embed-art.mjs "Kurrajong Downs.html"`. To add a new slot, add it to the manifest in `js/assets.js` and run `node tools/gen-art-spec.mjs`.
+- **New art:** add the file under `assets/`, run `node tools/scan-assets.mjs` (it flags misnamed files), reload. For the single file, run `node tools/embed-art.mjs "dist/Bullwaddy Station.html"`. To add a new slot, add it to the manifest in `js/assets.js` and run `node tools/gen-art-spec.mjs`.
 - **New scenery model:** add `assets/models/<id>.glb`, an entry in `MODELS` (height, sink) and a target in `loadModels()` in `js/gfx/models.js`. Shrink it first: `npx @gltf-transform/cli resize in.glb a.glb --width 512 --height 512`, then `webp` and `quantize`.
 - **New event:** add it to `events.js` as before. Optionally add a `STAGE` entry in `narrative.js`; without one it appears as a minor encounter.
 - **New character:** add them to `CHARACTERS` in `assets.js` and `CAST` in `narrative.js`.

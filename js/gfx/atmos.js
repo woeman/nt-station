@@ -1,6 +1,6 @@
-// Atmosphere: smoke, flood water, drought dust, dust devils and winter mist, all driven by the simulation's
-// state or by the scene an event is staging. Also camera flights, the resting light for each season,
-// and still snapshots of the farm for reports.
+// Atmosphere: smoke over a burning paddock, floodwater on Coolibah Creek, dry-season dust, willy-willies and
+// the steam off the ground after wet-season rain, all driven by the simulation's state or by the scene an event
+// is staging. Also camera flights and still snapshots of the station for reports.
 import * as THREE from 'three';
 import { WU, rng } from './shaderlib.js';
 import { PAD_GEO, CREEK, heightAt, bilin, smooth, distPoly } from './layout.js';
@@ -28,14 +28,14 @@ export const AtmosMethods = {
   buildAtmos() {
     const r = this.atmosRng = rng(4242);
     this.atmos = { fire: 0, flood: 0, dust: 0, devil: 0, mist: 0, scene: null };
-    // Smoke from the ridge: a leaning column that spreads as it rises, lit orange from below.
+    // Smoke from a paddock fire: a leaning column that spreads as it rises, lit orange from below.
     const SN = this.low ? 120 : 260; this.smoke = softPoints(SN, '#6b655d', { opacity: 0.82 }); this.smoke.material.uniforms.uCol2.value.set('#c8703a');
     this.smokeP = Array.from({ length: SN }, () => ({ age: r() * 1, life: 0.6 + r() * 0.5, seed: r() }));
-    this.ember = softPoints(this.low ? 30 : 70, '#ff8a3c', { additive: true, opacity: 0.9 }); this.emberP = Array.from({ length: this.ember.geometry.attributes.position.count }, () => ({ x: (r() - 0.5) * 230, z: (r() - 0.5) * 60, s: 1.6 + r() * 3.2, f: r() * 6 }));
+    this.ember = softPoints(this.low ? 30 : 70, '#ff8a3c', { additive: true, opacity: 0.9 }); this.emberP = Array.from({ length: this.ember.geometry.attributes.position.count }, () => ({ x: (r() - 0.5) * 110, z: (r() - 0.5) * 90, s: 1.6 + r() * 3.2, f: r() * 6 }));
     this.scene.add(this.smoke, this.ember);
-    this.fireAt = new THREE.Vector3(-300, heightAt(-300, -330) + 6, -330);
-    // Floodwater across Creek Flat: one sheet at a fixed level, so higher ground stands out of it naturally.
-    const fc = PAD_GEO.creek; let lo = 1e9, sum = 0, k = 0; for (let u = 0; u <= 1; u += 0.1) for (let v = 0; v <= 1; v += 0.1) { const [x, z] = bilin(fc, u, v), h = heightAt(x, z); lo = Math.min(lo, h); sum += h; k++; }
+    this.fireAt = new THREE.Vector3(-120, heightAt(-120, -110) + 6, -110); this.monthFire = 0;
+    // Floodwater across Coolibah Creek: one sheet at a fixed level, so higher ground stands out of it naturally.
+    const fc = PAD_GEO.coolibah; let lo = 1e9, sum = 0, k = 0; for (let u = 0; u <= 1; u += 0.1) for (let v = 0; v <= 1; v += 0.1) { const [x, z] = bilin(fc, u, v), h = heightAt(x, z); lo = Math.min(lo, h); sum += h; k++; }
     const fg = new THREE.PlaneGeometry(260, 230, 1, 1); fg.rotateX(-Math.PI / 2);
     this.floodMat = this.waterMat.clone(); this.floodMat.uniforms = { ...this.waterMat.uniforms, uDeep: { value: new THREE.Color('#5f4f37') }, uMud: { value: new THREE.Color('#7c6647') } };
     this.flood = new THREE.Mesh(fg, this.floodMat); this.flood.position.set(-150, sum / k - 0.2, 20); this.flood.visible = false; this.floodY = sum / k + 2.8; this.scene.add(this.flood);
@@ -43,9 +43,9 @@ export const AtmosMethods = {
     const DN = this.low ? 90 : 220; this.haze = softPoints(DN, '#c7a57a', { opacity: 0.22 }); this.haze.material.uniforms.uCol2.value.set('#a8805a');
     this.hazeP = Array.from({ length: DN }, () => ({ x: (r() - 0.5) * 620, z: (r() - 0.5) * 560, y: 2 + r() * 16, s: 40 + r() * 70, v: 0.6 + r() * 0.8, t: r() }));
     this.scene.add(this.haze);
-    // A dust devil: a twisting column that wanders across a bare paddock in summer.
+    // A willy-willy: a twisting column of dust that wanders across the red country in the hot months.
     const VN = this.low ? 50 : 120; this.devil = softPoints(VN, '#c9a67c', { opacity: 0.5 }); this.devilP = Array.from({ length: VN }, (_, i) => ({ h: i / VN, a: r() * 6.28, s: 3 + r() * 5 })); this.devilPos = new THREE.Vector3(120, 0, -110); this.scene.add(this.devil);
-    // Winter mist: low, flat sheets in the creek line and the hollows.
+    // Steam and low mist along the creek line on a wet-season morning, and under heavy rain.
     const MN = this.low ? 70 : 170; this.mist = softPoints(MN, '#dfe3e2', { opacity: 0.35 }); this.mist.material.uniforms.uCol2.value.set('#c9ced0');
     this.mistP = []; let tries = 0;
     while (this.mistP.length < MN && tries++ < 4000) { const i = Math.floor(r() * (CREEK.length - 1)), f = r(), [ax, az] = CREEK[i], [bx, bz] = CREEK[i + 1]; const x = ax + (bx - ax) * f + (r() - 0.5) * 140, z = az + (bz - az) * f + (r() - 0.5) * 140; const d = distPoly(x, z, CREEK); if (d > 110 || Math.abs(x) > 600 || Math.abs(z) > 600) continue; this.mistP.push({ x, z, y: heightAt(x, z) + 1.5 + r() * 3, s: 34 + r() * 50, d, ph: r() * 6.28 }); }
@@ -57,20 +57,24 @@ export const AtmosMethods = {
   // The event being staged, or null.
   setScene(name) { this.atmos.scene = name || null; },
 
-  // State-driven atmosphere from the farm: drought, burnt country, and the season's resting light.
+  // State-driven atmosphere from the station: a failed wet, country still smoking, floodwater and the build-up's heat.
   syncAtmos(S) {
     const t = S.t, m = (2 + t) % 12;
-    this.state = { drought: S.mods.drought > t, burnt: S.mods.burnt > t, burntFresh: S.mods.burnt > t + 2, dam: S.climate.dam, month: m, summer: [11, 0, 1, 2].includes(m), winter: [5, 6, 7].includes(m) };
+    const rain = S.climate.rain || [], last = rain.length ? rain[rain.length - 1] : 0, wet = [11, 0, 1, 2, 3].includes(m);
+    // A paddock that burnt last month still smokes a little. Coolibah Creek goes under after a very big month of rain.
+    const smoking = S.paddocks.find(p => (p.owned || p.leased) && t - (p.fireT ?? -99) === 1 && this.pads[p.id]);
+    if (smoking && !this.anim) { const c = this.pads[smoking.id].center; this.fireAt.set(c.x - 30, c.y + 4, c.z); }
+    this.state = { drought: S.mods.drought > t, burntFresh: !!smoking, flood: wet && last > 190 ? Math.min(1, 0.45 + (last - 190) / 160) : 0, dam: S.climate.dam, month: m, summer: [9, 10, 11, 0].includes(m), steam: wet && last > 60 };
   },
   updateAtmos(dt, T) {
     const A = this.atmos, st = this.state || {}, sc = A.scene, h = ((this.tod % 24) + 24) % 24, day = smooth(6, 8, h) * (1 - smooth(18, 20, h));
     const ease = (k, to, rate) => k + (to - k) * Math.min(1, dt * rate);
-    A.fire = ease(A.fire, sc === 'fire' ? 1 : st.burntFresh ? 0.18 : 0, 0.9);
-    A.flood = ease(A.flood, sc === 'flood' ? 1 : 0, 0.7);
+    A.fire = ease(A.fire, sc === 'fire' ? 1 : this.monthFire > 0.02 ? this.monthFire : st.burntFresh ? 0.16 : 0, this.monthFire > 0.02 ? 2.2 : 0.9);
+    A.flood = ease(A.flood, sc === 'flood' ? 1 : st.flood || 0, 0.7);
     const ds = this.wxA ? this.wxA.dust : 0, heat = this.wxA ? this.wxA.heat : 0;
     A.dust = ease(A.dust, (st.drought ? 0.9 : 0) + this.dryness * 0.5 + (sc === 'drought' ? 0.6 : 0) + ds * 1.6, 0.6);
     A.devil = ease(A.devil, (st.drought || this.dryness > 0.45 || heat > 0.55) && (st.summer || heat > 0.4) && day > 0.5 && ds < 0.3 ? 1 : 0, 0.5);
-    A.mist = ease(A.mist, st.winter && (h < 10.5 || h > 21) ? 1 : this.rain > 0.4 ? 0.45 : 0, 0.5);
+    A.mist = ease(A.mist, st.steam && h > 5.5 && h < 8.5 ? 0.7 : this.rain > 0.4 ? 0.45 : 0, 0.5);
     const scale = this.pointScale(), sun = 0.25 + 0.75 * day;
     for (const p of [this.smoke, this.ember, this.haze, this.devil, this.mist]) p.material.uniforms.uScale.value = scale;
     // Smoke
@@ -80,8 +84,8 @@ export const AtmosMethods = {
       this.smokeP.forEach((q, i) => {
         q.age += dt * 0.055 / q.life; if (q.age > 1) { q.age -= 1; q.seed = this.atmosRng(); }
         const a = q.age, rise = a * 210 + a * a * 60, spread = 40 + a * 160;
-        // A fire front a couple of hundred metres wide, its smoke leaning hard downwind and spreading as it climbs.
-        const x = F.x + (q.seed - 0.5) * 230 * (0.55 + a) + a * wind * 7 + a * a * wind * 11, z = F.z + Math.sin(q.seed * 40) * spread * 0.5 + a * 90, y = F.y + rise * (0.85 + 0.3 * Math.sin(q.seed * 17));
+        // A fire front across a paddock, its smoke leaning hard downwind and spreading as it climbs.
+        const x = F.x + (q.seed - 0.5) * 120 * (0.55 + a) + a * wind * 7 + a * a * wind * 11, z = F.z + Math.sin(q.seed * 40) * spread * 0.5 + a * 90, y = F.y + rise * (0.85 + 0.3 * Math.sin(q.seed * 17));
         pa.position.setXYZ(i, x, y, z); pa.aSize.setX(i, 26 + a * 150); pa.aAlpha.setX(i, A.fire * Math.min(1, a * 8) * Math.pow(1 - a, 0.7) * 0.85); pa.aTint.setX(i, Math.max(0, 1 - a * 7) * 0.8);
       });
       pa.position.needsUpdate = pa.aSize.needsUpdate = pa.aAlpha.needsUpdate = pa.aTint.needsUpdate = true;
@@ -144,7 +148,7 @@ export const AtmosMethods = {
     if (F.t >= 1) { this.flyAnim = null; this.drift = F.slow; }
   },
 
-  // A still of the farm as it is now, centre-cropped to w × h, for reports.
+  // A still of the station as it is now, centre-cropped to w × h, for reports.
   snapshot(w = 1200, h = 360) {
     try {
       if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);

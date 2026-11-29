@@ -1,5 +1,5 @@
 // The goal strip: one line at the top of the screen saying what to do now, and a "What now?" button that
-// has Gran (Marg, in classic mode) explain it and offer to take you there. It reads the tutorial step under
+// has Marg, the neighbour, explain it and offer to take you there. It reads the tutorial step under
 // way, then the month's to-do list, and otherwise points at Finish the month. It only reads the game; it
 // never changes a number.
 const $ = s => document.querySelector(s);
@@ -26,8 +26,8 @@ export class Guide {
     }
     const tasks = ui.tasks(), due = tasks.find(t => t.due), open = tasks[0];
     const goTo = t => () => (t.act === 'pad' ? ui.selectPaddock(t.id) : ui.openTab(t.id));
-    if (due) return { kind: 'due', text: due.text, act: goTo(due), why: `This one can't wait: ${lower(due.text)}. Press Show me and I'll take you to it. When it's done, finish the month.` };
-    if (open) return { kind: 'task', text: open.text, act: goTo(open), why: `Nothing's urgent this month. If you want something to do: ${lower(open.text)}. Otherwise you can finish ${month} as it is.` };
+    if (due) return { kind: 'due', text: due.text, act: goTo(due), why: `This one can't wait. ${stop(due.text)} Press Show me and I'll take you to it. When it's done, finish the month.` };
+    if (open) return { kind: 'task', text: open.text, act: goTo(open), why: `Nothing's urgent this month. If you want something to do, here it is. ${stop(open.text)} Otherwise you can finish ${month} as it is.` };
     return { kind: 'finish', text: `Finish ${month} when you're ready`, act: () => this.pulse(), why: `You're all square for ${month}. Press Finish the month, bottom right (or the space bar), and see what it brings.` };
   }
   update() {
@@ -44,7 +44,7 @@ export class Guide {
   }
   // Click the goal itself: go straight there.
   go() { const c = this.cur; if (!c) return; this.ui.sound?.click?.(false); if (c.act) c.act(); else this.help(); }
-  // "What now?": the tutorial step comes back if one is under way; otherwise a word from Gran.
+  // "What now?": the tutorial step comes back if one is under way; otherwise a word from Marg.
   help() {
     const c = this.cur; if (!c) return; this.ui.sound?.click?.(false);
     if (c.kind === 'step' && this.coach.remind()) return;
@@ -52,4 +52,5 @@ export class Guide {
   }
   pulse() { const b = $('#advance'); b.classList.remove('nudge'); void b.offsetWidth; b.classList.add('nudge'); b.focus({ preventScroll: true }); }
 }
-const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
+// A task as a sentence of its own (task texts start with a capital and may name a place, so they are not folded into another sentence).
+const stop = s => /[.!?]$/.test(s) ? s : s + '.';

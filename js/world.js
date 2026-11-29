@@ -1,4 +1,5 @@
-// The 3D farm: land, paddocks and crops, eucalypts, the homestead yard, animals, weather and light.
+// The 3D station: flat Barkly country, the paddocks and their grass, coolibahs on the creek, the homestead
+// yard, bores and yards, cattle, weather and light.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeComposer } from './gfx/post.js';
@@ -7,8 +8,9 @@ import { WU, NOISE, rng } from './gfx/shaderlib.js';
 import { makeSky } from './gfx/sky.js';
 import * as TX from './gfx/textures.js';
 import { gumGeometry, treeMaterials, shrubGeometry } from './gfx/trees.js';
-import { terrainMesh, paddockMaterial, neighbourMaterial, waterMaterial, groundCover, mergeGeos, tintGeo, withTop, blade, tussockGeo } from './gfx/ground.js';
-import { BuildingMethods, mBox, gableRoof, hipRoof } from './gfx/buildings.js';
+import { terrainMesh, paddockMaterial, waterMaterial, groundCover, mergeGeos, tintGeo, tussockGeo, shrubGeo } from './gfx/ground.js';
+import { BuildingMethods } from './gfx/buildings.js';
+import { StationMethods } from './gfx/station.js';
 import { FaunaMethods } from './gfx/fauna.js';
 import { AtmosMethods } from './gfx/atmos.js';
 import { WeatherMethods } from './gfx/weather.js';
@@ -19,79 +21,36 @@ import { WalkMethods } from './gfx/walk.js';
 import { ModelMethods } from './gfx/models.js';
 import { MomentMethods } from './gfx/moments.js';
 import { WildlifeMethods } from './gfx/wildlife.js';
-import { FireScarMethods } from './gfx/firescar.js';
-import { PAD_GEO, CREEK, ROAD, outbackAt, creekWater, heightAt, lerp, smooth, distPoly, bilin, inAnyPad, nearRoad, inYard, inBuilding } from './gfx/layout.js';
+import { PAD_GEO, PAD_LAND, CREEK, ROAD, TURKEY_NEST, outbackAt, creekWater, heightAt, lerp, smooth, distPoly, bilin, inAnyPad, inQuad, nearRoad, inYard, inBuilding } from './gfx/layout.js';
 export { PAD_GEO, heightAt };
 // A stable 0..1 hash of a position, for thinning scenery without touching any random stream.
 const hash01 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
 const COS = Object.fromEntries(COSMETICS.filter(c => c.options).map(c => [c.id, c.options.map(o => [o[0], o[2], o[3]])]));
-
-// ---------- Crop geometries (base at y = 0, about 1 unit tall) ----------
-// Bend normals skywards so a field of plants shades like a canopy rather than a heap of prisms.
-function upNormals(g, k = 0.9) { const n = g.attributes.normal, v = new THREE.Vector3(); for (let i = 0; i < n.count; i++) { v.fromBufferAttribute(n, i); v.y += k; v.normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g; }
-function cerealGeo(heads = true, n = 9, seed = 7) {
-  const parts = [], r = rng(seed);
-  for (let i = 0; i < n; i++) {
-    const a = r() * Math.PI * 2, h = 0.75 + r() * 0.35, lean = 0.1 + r() * 0.22;
-    parts.push(blade(a, lean, h, 0.04));
-    if (heads && i < 6) { const e = new THREE.CylinderGeometry(0.035, 0.055, 0.28, 5, 1, true); e.rotateZ((r() - 0.5) * 0.4); e.translate(Math.cos(a) * lean * 0.9, h + 0.06, Math.sin(a) * lean * 0.9); parts.push(e); }
-  }
-  return upNormals(withTop(mergeGeos(parts.map(p => tintGeo(p, '#ffffff')))), 0.55);
-}
-function canolaGeo() {
-  const parts = [], r = rng(11);
-  for (let i = 0; i < 7; i++) parts.push(blade(r() * Math.PI * 2, 0.3, 0.7 + r() * 0.2, 0.09));
-  for (let i = 0; i < 6; i++) { const f = new THREE.IcosahedronGeometry(0.12 + r() * 0.07, 1); f.scale(1, 0.75, 1); f.translate((r() - 0.5) * 0.45, 0.86 + r() * 0.22, (r() - 0.5) * 0.45); parts.push(f); }
-  return upNormals(withTop(mergeGeos(parts.map(p => tintGeo(p, '#ffffff')))), 0.7);
-}
-function sorghumGeo() {
-  const parts = [], r = rng(5);
-  const stalk = new THREE.CylinderGeometry(0.035, 0.055, 1.35, 5); stalk.translate(0, 0.67, 0); parts.push(stalk);
-  for (let i = 0; i < 5; i++) { const b = blade(r() * Math.PI * 2, 0.5, 0.95, 0.075); b.translate(0, 0.15 + i * 0.12, 0); parts.push(b); }
-  const head = new THREE.IcosahedronGeometry(0.11, 1); head.scale(1, 1.6, 1); head.translate(0, 1.48, 0); parts.push(head);
-  return upNormals(withTop(mergeGeos(parts.map(p => tintGeo(p, '#ffffff')))), 0.7);
-}
-
 const C = c => new THREE.Color(c);
-function cropColours(type, s) {
-  const mix = (a, b, t) => C(a).lerp(C(b), Math.max(0, Math.min(1, t)));
-  return cropColours0(type, s, mix).map(c => c.multiplyScalar(1.1));
-}
-function cropColours0(type, s, mix) {
-  if (type === 'wheat' || type === 'barley') {
-    const gold = type === 'wheat' ? '#c49a48' : '#cdb171';
-    return [mix('#4c6a2c', gold, (s - 0.68) / 0.18), mix('#6a8a3a', type === 'wheat' ? '#d2ae5e' : '#d8c488', (s - 0.66) / 0.18)];
-  }
-  if (type === 'canola') {
-    if (s < 0.5) return [C('#4a6a32'), C('#5c7c3a')];
-    if (s < 0.78) return [C('#5d7a35'), mix('#c9c234', '#f5d726', (s - 0.5) / 0.12)];
-    return [mix('#6b7340', '#8a7646', (s - 0.78) / 0.2), mix('#86843f', '#9a8048', (s - 0.78) / 0.2)];
-  }
-  if (type === 'sorghum') return [mix('#52702e', '#a08c55', (s - 0.75) / 0.25), mix('#6b8a3a', '#a4502a', (s - 0.55) / 0.3)];
-  return [C('#6d7c3c'), C('#8a9550')];
-}
+const clamp01 = x => Math.max(0, Math.min(1, x));
 
-const CROP_VS = `
-attribute float aTop; attribute vec2 aUV;
-uniform float uTime, uWind, uCut, uReveal, uPasses;
-varying float vTop, vCut; varying vec3 vWP;
-float done(float prog, vec2 uv) {
-  float band = floor(uv.y * uPasses);
-  float i = floor(prog); float f = prog - i;
-  float dir = mod(band, 2.0) < 0.5 ? uv.x : 1.0 - uv.x;
-  return band < i ? 1.0 : (band > i ? 0.0 : step(dir, f));
-}`;
-const CROP_BEGIN = `#include <begin_vertex>
+// How each land type looks: bare soil, hayed-off grass, grass in the wet, how much greener (or not) it runs than
+// the downs, and how thick the tussocks stand.
+const LOOK = {
+  mitchell: { soil: '#7f6c58', dry: '#cdb67c', lush: '#6f953f', lean: 0, cover: 1 },
+  bluebush: { soil: '#6b6455', dry: '#b9ad7c', lush: '#5c8f47', lean: 0.22, cover: 1 },
+  redsoil: { soil: '#a9583a', dry: '#d3b47a', lush: '#7f9c47', lean: 0.04, cover: 0.62 },
+  scrub: { soil: '#8c5b40', dry: '#8f8a5e', lush: '#4f6c3a', lean: 0.05, cover: 0.75 },
+  spinifex: { soil: '#bb6a41', dry: '#c8ae6e', lush: '#9aa55e', lean: -0.1, cover: 0.55 },
+};
+// Dry grass through the year: straw as it hays off, gold by June, grey-brown by October (0 = fresh straw, 1 = weathered grey).
+const BLEACH = [0, 0, 0, 0.05, 0.15, 0.3, 0.45, 0.65, 0.85, 1, 0.9, 0.35];
+
+const GRASS_VS = `
+attribute float aTop;
+uniform float uTime, uWind;
+varying float vTop; varying vec3 vWP;`;
+const GRASS_BEGIN = `#include <begin_vertex>
   vTop = aTop;
-  float cut = uCut > 0.0 ? done(uCut, aUV) : 0.0;
-  float vis = uReveal < uPasses ? done(uReveal, aUV) : 1.0;
-  vCut = cut;
-  transformed.y *= mix(1.0, 0.16, cut) * vis;
-  transformed.xz *= mix(1.0, 0.7, cut) * max(vis, 0.001);
   vec4 ip = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
   float ph = uTime * 1.7 + ip.x * 0.09 + ip.z * 0.06;
   float gust = 0.6 + 0.6 * sin(uTime * 0.6 - ip.x * 0.02 + ip.z * 0.01);
-  float sway = (sin(ph) + 0.4 * sin(ph * 2.3 + 1.7)) * uWind * gust * aTop * aTop * 0.14 * (1.0 - cut);
+  float sway = (sin(ph) + 0.4 * sin(ph * 2.3 + 1.7)) * uWind * gust * aTop * aTop * 0.14;
   transformed.x += sway; transformed.z += sway * 0.5;
   vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;`;
 
@@ -111,23 +70,23 @@ export class World {
     this.camera.position.set(235, 140, 330);
     const ctl = this.controls = new OrbitControls(this.camera, canvas);
     ctl.target.set(0, 0, 10); ctl.enableDamping = true; ctl.dampingFactor = 0.08;
-    ctl.minDistance = 40; ctl.maxDistance = 950; ctl.minPolarAngle = 0.28; ctl.maxPolarAngle = 1.4; ctl.screenSpacePanning = false;
+    ctl.minDistance = 40; ctl.maxDistance = 1050; ctl.minPolarAngle = 0.28; ctl.maxPolarAngle = 1.4; ctl.screenSpacePanning = false;
     ctl.zoomSpeed = 0.8; ctl.rotateSpeed = 0.55;
     // On a touch screen: one finger turns, two pinch to zoom and slide. Fingers cover less ground than a mouse.
     ctl.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     if (matchMedia('(pointer: coarse)').matches) { ctl.rotateSpeed = 0.8; ctl.panSpeed = 1.2; }
     this.U = { time: WU.uTime, wind: WU.uWind };
     this.clock = new THREE.Clock();
-    this.tod = 16.2; this.rain = 0; this.dryness = 0; this.arid = 0.5; this.aridTarget = null; this.green = 0.4; this.cloud = 0.2; this.season = 'Autumn';
-    this.jobs = []; this.pads = {}; this.sheep = []; this.focusAnim = null; this.onPick = null; this.onHover = null;
+    this.tod = 16.2; this.rain = 0; this.dryness = 0; this.arid = 0.5; this.aridTarget = null; this.green = 0.4; this.cloud = 0.2; this.season = 'The Wet'; this.month = 2; this.bleach = 0;
+    this.jobs = []; this.pads = {}; this.cattle = []; this.focusAnim = null; this.onPick = null; this.onHover = null;
     this.mats = {};
     if (!low) { const pp = makeComposer(R, this.scene, this.camera); this.composer = pp.composer; this.bloom = pp.bloom; this.grade = pp.grade; }
     this.timings = {}; const T0 = performance.now(); let tp = T0;
     const step = (name, f) => { f(); const t = performance.now(); this.timings[name] = Math.round(t - tp); tp = t; };
     step('lights', () => this.buildLights()); step('sky', () => this.buildSky()); step('terrain', () => this.buildTerrain()); step('water', () => this.buildWater()); step('roads', () => this.buildRoads());
-    step('neighbours', () => this.buildNeighbours()); step('paddocks', () => this.buildPaddocks()); step('trees', () => this.buildTrees()); step('yard', () => this.buildYard()); step('fences', () => this.buildFences());
-    step('animals', () => { this.buildSheep(); this.buildRoos(); this.buildVehicles(); this.buildWeather(); this.buildBirds(); }); step('cosmetics', () => this.buildCosmetics()); step('moments', () => { this.buildDogs(); this.buildPassers(); });
-    step('cover', () => { this.cover = groundCover(low, this.scene); this.buildScrub(this.cover.scrub); }); step('outback', () => this.buildOutback()); step('scenery', () => this.buildScenery()); step('sites', () => this.buildSites()); step('scar', () => this.buildFireScar()); step('atmos', () => { this.buildAtmos(); this.buildWeatherMoods(); });
+    step('paddocks', () => this.buildPaddocks()); step('trees', () => this.buildTrees()); step('yard', () => this.buildYard()); step('station', () => this.buildStation()); step('fences', () => this.buildFences());
+    step('animals', () => { this.buildCattle(); this.buildRoos(); this.buildVehicles(); this.buildWeather(); this.buildBirds(); }); step('cosmetics', () => this.buildCosmetics()); step('moments', () => { this.buildDogs(); this.buildPassers(); });
+    step('cover', () => { this.cover = groundCover(low, this.scene); this.buildScrub(this.cover.scrub); this.buildCountry(); }); step('outback', () => this.buildOutback()); step('scenery', () => this.buildScenery()); step('sites', () => this.buildSites()); step('atmos', () => { this.buildAtmos(); this.buildWeatherMoods(); });
     // Sculpted models replace their procedural stand-ins as they load; the world is complete without them.
     this.modelsReady = this.loadModels();
     this.setTime(this.tod);
@@ -204,9 +163,14 @@ export class World {
   buildWater() {
     const wm = this.waterMat = waterMaterial(this.skyU), wr = this.waterMatRound = waterMaterial(this.skyU, true);
     wr.uniforms.uDeep.value.set('#46442f'); wr.uniforms.uMud.value.set('#76603f');
+    // The creek runs muddy when it runs at all.
+    wm.uniforms.uDeep.value.set('#5b4a35'); wm.uniforms.uMud.value.set('#8a6c48');
     this.creekMesh = this.ribbon(CREEK, 17, 0, 0, 4, { material: wm, centre: creekWater });
     const dg = new THREE.CircleGeometry(15, 48); dg.rotateX(-Math.PI / 2);
     this.dam = new THREE.Mesh(dg, wr); this.dam.position.set(-24, heightAt(-24, -16) + 0.6, -16); this.scene.add(this.dam);
+    // The turkey nest holds its water above the plain, inside the ring bank.
+    const tg = new THREE.CircleGeometry(8.6, 40); tg.rotateX(-Math.PI / 2);
+    this.nest = new THREE.Mesh(tg, wr); this.nest.position.set(TURKEY_NEST[0], heightAt(...TURKEY_NEST) + 0.5, TURKEY_NEST[1]); this.scene.add(this.nest);
   }
 
   buildRoads() {
@@ -216,78 +180,19 @@ export class World {
     tim.map.repeat.set(2, 4);
     this.add(new THREE.BoxGeometry(8.5, 0.45, 18), 0, 2, by, 236, { material: tim });
     for (const s of [-1, 1]) { this.add(new THREE.BoxGeometry(0.25, 0.25, 18), 0, 2 + s * 4.1, by + 0.95, 236, { material: tim }); for (let i = 0; i < 6; i++) this.add(new THREE.BoxGeometry(0.25, 1.1, 0.25), 0, 2 + s * 4.1, by + 0.5, 228 + i * 3.2, { material: tim }); for (const z of [230, 242]) this.add(new THREE.CylinderGeometry(0.3, 0.3, 4.5, 6), '#4d3f33', 2 + s * 3.2, by - 2.4, z); }
-    // Power poles and sagging lines along the road.
-    const poles = []; for (let i = 0; i < 9; i++) { const z = 400 - i * 44, x = 14; const y = heightAt(x, z); this.add(new THREE.CylinderGeometry(0.2, 0.3, 11, 6), '#5c4a3a', x, y + 5.5, z); this.add(new THREE.BoxGeometry(3.4, 0.22, 0.22), '#5c4a3a', x, y + 10.5, z); for (const dx of [-1.4, 1.4]) this.add(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 5), '#d9d6c8', x + dx, y + 10.75, z, { cast: false }); poles.push([x, y + 10.6, z]); }
-    poles.push([10, heightAt(10, 36) + 8.6, 36]);
-    const pl = [];
-    for (let i = 0; i < poles.length - 1; i++) for (const dx of [-1.4, 1.4]) { const a = poles[i], b = poles[i + 1]; for (let k = 0; k < 8; k++) { const t0 = k / 8, t1 = (k + 1) / 8, sag = t => Math.sin(t * Math.PI) * 1.1; pl.push(lerp(a[0], b[0], t0) + dx * (i === poles.length - 2 ? 1 - t0 : 1), lerp(a[1], b[1], t0) - sag(t0), lerp(a[2], b[2], t0), lerp(a[0], b[0], t1) + dx * (i === poles.length - 2 ? 1 - t1 : 1), lerp(a[1], b[1], t1) - sag(t1), lerp(a[2], b[2], t1)); } }
-    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pl, 3));
-    this.scene.add(new THREE.LineSegments(lg, this.lineMat(0x2a2420, 0.55)));
   }
 
-  // A patchwork of neighbouring farms out to the hills, with their own homesteads and tree lines.
-  buildNeighbours() {
-    const r = rng(31);
-    this.neigh = [];
-    const tex = this.makeTexture('rows'), matR = neighbourMaterial(tex), matP = neighbourMaterial(null);
-    this.farmsteads = [];
-    for (let gx = -9; gx <= 9; gx++) for (let gz = -8; gz <= 8; gz++) {
-      const cx = gx * 125 + (r() - 0.5) * 30, cz = gz * 120 + (r() - 0.5) * 30;
-      if (Math.abs(cx) < 250 && cz > -230 && cz < 260) continue;
-      if (Math.hypot(cx / 1.2, cz + 20) > 1000 || r() < 0.22) continue;
-      const w = 50 + r() * 45, d = 48 + r() * 40, a = (r() - 0.5) * 0.3;
-      const c = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => [cx + x * Math.cos(a) - z * Math.sin(a) + (r() - 0.5) * 10, cz + x * Math.sin(a) + z * Math.cos(a) + (r() - 0.5) * 10]);
-      // Keep clear of the farm itself and the creek's corridor.
-      const pts = [...c, bilin(c, 0.5, 0.5), bilin(c, 0.5, 0), bilin(c, 0.5, 1), bilin(c, 0, 0.5), bilin(c, 1, 0.5)];
-      if (pts.some(([x, z]) => (Math.abs(x) < 236 && z > -236 && z < 266) || distPoly(x, z, CREEK) < 26)) continue;
-      // Out in the edge country the paddock patchwork gives way to open saltbush plain.
-      const obn = outbackAt(cx, cz); if (obn > 0.55 || (obn > 0.15 && hash01(cx, cz) < obn * 1.4)) continue;
-      const g = new THREE.PlaneGeometry(1, 1, 12, 12), p = g.attributes.position, uv = g.attributes.uv;
-      for (let i = 0; i < p.count; i++) { const [x, z] = bilin(c, uv.getX(i), 1 - uv.getY(i)); p.setXYZ(i, x, heightAt(x, z) + 0.6, z); }
-      g.computeVertexNormals();
-      const kind = Math.floor(r() * 5), m = (kind < 3 ? matR : matP).clone();
-      m.onBeforeCompile = (kind < 3 ? matR : matP).onBeforeCompile; m.customProgramCacheKey = (kind < 3 ? matR : matP).customProgramCacheKey;
-      const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; this.scene.add(mesh); this.neigh.push({ m: mesh, kind, v: r(), c });
-      if (r() < 0.07) this.farmsteads.push([c[0][0] + (c[1][0] - c[0][0]) * 0.1, c[0][1] + 8]);
-    }
-    // Distant homesteads: a house, a shed, a tank and a few gums.
-    const roofs = [this.mat('#a7adab', { metalness: 0.4, roughness: 0.5 }), this.mat('#8d4a32', { roughness: 0.7 })], walls = this.mat('#e0d6c2');
-    for (const [x, z] of this.farmsteads) {
-      const y = heightAt(x, z), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = r() * 6; this.scene.add(g);
-      this.add(new THREE.BoxGeometry(12, 3.6, 9), 0, 0, 1.8, 0, { material: walls }, g);
-      this.add(hipRoof(12, 9, 2.6), 0, 0, 3.6, 0, { material: roofs[0] }, g);
-      this.add(new THREE.BoxGeometry(18, 6, 11), 0, 22, 3, -6, { material: this.mat('#c3c7c3', { metalness: 0.3 }) }, g);
-      this.add(gableRoof(18, 11, 2, 0.4), 0, 22, 6, -6, { material: roofs[1] }, g);
-      this.add(new THREE.CylinderGeometry(2, 2, 3, 12), '#b9bfbd', 9, 1.5, 6, { m: { metalness: 0.5 } }, g);
-      this.farmTreeSpots = this.farmTreeSpots || [];
-      for (let i = 0; i < 6; i++) this.farmTreeSpots.push([x + (r() - 0.5) * 50, z + (r() - 0.5) * 40]);
-    }
-  }
-  tintNeighbours(month, green) {
-    const pal = {
-      winter: ['#6c8a43', '#7a904e', '#94725a', '#8f9e5a', '#a7a26a'], spring: ['#6a8c3f', '#e3cf38', '#7d9a4b', '#87a054', '#9da866'],
-      summer: ['#c9ad6c', '#b89a62', '#9c7658', '#d1b77a', '#a8955f'], autumn: ['#b8a06a', '#9f7c5a', '#c2a374', '#a99a62', '#c2a66c'],
-    };
-    const key = [5, 6, 7].includes(month) ? 'winter' : [8, 9, 10].includes(month) ? 'spring' : [11, 0, 1].includes(month) ? 'summer' : 'autumn';
-    const red = new THREE.Color('#a8744f'), dry = Math.max(0, this.arid - 0.3) * 0.7;
-    for (const n of this.neigh) { const c = pal[key][(n.kind + Math.floor(n.v * 3)) % 5]; n.m.material.color.set(c).lerp(red, dry * (0.6 + n.v * 0.4)).multiplyScalar(0.9 + n.v * 0.16); }
-    this._tintArgs = [month, green];
-  }
   makeTexture(kind) {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 1024; const x = cv.getContext('2d');
     x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 1024);
-    const r = rng(kind === 'rows' ? 4 : 9);
-    if (kind === 'rows') {
-      for (let i = 0; i < 32; i++) { const y = i * 32; const g = x.createLinearGradient(0, y, 0, y + 32); g.addColorStop(0, 'rgba(0,0,0,0.28)'); g.addColorStop(0.3, 'rgba(0,0,0,0.06)'); g.addColorStop(0.55, 'rgba(255,255,255,0.2)'); g.addColorStop(0.8, 'rgba(0,0,0,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0.28)'); x.fillStyle = g; x.fillRect(0, y, 256, 32); }
-      for (let i = 0; i < 1400; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '30,20,10' : '255,250,240'},${0.08 + r() * 0.16})`; x.beginPath(); x.ellipse(r() * 256, r() * 1024, 1 + r() * 3.5, 1 + r() * 2, r() * 3, 0, 7); x.fill(); }
-    }
+    const r = rng(9);
     for (let i = 0; i < 6000; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,255,255'},${r() * 0.12})`; x.fillRect(r() * 256, r() * 1024, 1 + r() * 3, 1 + r() * 3); }
     const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
   }
 
   buildPaddocks() {
-    this.texRows = this.makeTexture('rows'); this.texGrass = this.makeTexture('grass');
-    this.geos = { cereal: cerealGeo(true), barley: cerealGeo(true, 10, 9), canola: canolaGeo(), sorghum: sorghumGeo(), grass: tussockGeo(21, 13, 0.8, 0.5), stubble: cerealGeo(false, 6, 3) };
+    this.texGrass = this.makeTexture('grass');
+    this.grassGeo = tussockGeo(21, 13, 0.8, 0.5);
     for (const id in PAD_GEO) {
       const c = PAD_GEO[id];
       const g = new THREE.PlaneGeometry(1, 1, 32, 32);
@@ -295,12 +200,13 @@ export class World {
       for (let i = 0; i < p.count; i++) { const u = uv.getX(i), v = 1 - uv.getY(i); const [x, z] = bilin(c, u, v); p.setXYZ(i, x, heightAt(x, z) + 0.14, z); }
       g.computeVertexNormals();
       const lenU = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), lenV = Math.hypot(c[3][0] - c[0][0], c[3][1] - c[0][1]);
-      const uni = { uCut: { value: 0 }, uReveal: { value: 99 }, uPasses: { value: 7 }, uStem: { value: new THREE.Color() }, uHead: { value: new THREE.Color() }, uStub: { value: new THREE.Color('#c7ae76') }, uPast: { value: 0 }, uScald: { value: 0 }, uBurn: { value: 0 } };
-      const mat = paddockMaterial(this.texRows, uni);
+      const uni = { uStem: { value: new THREE.Color() }, uHead: { value: new THREE.Color() }, uPast: { value: 0.3 }, uScald: { value: 0 }, uBurn: { value: 0 } };
+      const mat = paddockMaterial(this.texGrass, uni);
       const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.userData.pad = id; this.scene.add(mesh);
       const [cx, cz] = bilin(c, 0.5, 0.5);
       const outline = this.outline(c, 0xffffff); outline.visible = false;
-      this.pads[id] = { id, c, mesh, mat, outline, uni, lenU, lenV, center: new THREE.Vector3(cx, heightAt(cx, cz), cz), kind: null, inst: null, state: null };
+      const pd = this.pads[id] = { id, c, mesh, mat, outline, uni, lenU, lenV, land: PAD_LAND[id], look: LOOK[PAD_LAND[id]], center: new THREE.Vector3(cx, heightAt(cx, cz), cz), inst: null, state: null };
+      this.setPlants(pd);
     }
   }
   outline(c, color) {
@@ -309,117 +215,101 @@ export class World {
     l.renderOrder = 10; this.scene.add(l); return l;
   }
 
-  cropMaterial(pd) {
+  grassMaterial(pd) {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, side: THREE.DoubleSide });
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, { uTime: WU.uTime, uWind: WU.uWind, uCloud: WU.uCloud }, pd.uni);
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + CROP_VS).replace('#include <begin_vertex>', CROP_BEGIN);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE + '\nuniform vec3 uStem, uHead, uStub; uniform float uCloud, uTime; varying float vTop, vCut; varying vec3 vWP;').replace('#include <color_fragment>',
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + GRASS_VS).replace('#include <begin_vertex>', GRASS_BEGIN);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE + '\nuniform vec3 uStem, uHead; uniform float uCloud, uTime; varying float vTop; varying vec3 vWP;').replace('#include <color_fragment>',
         `#include <color_fragment>
         float pn = fbm3(vWP.xz * 0.03), pf = vnoise(vWP.xz * 0.6);
         vec3 cc = mix(uStem, uHead, smoothstep(0.58 - pn * 0.12, 0.86, vTop)) * (0.62 + 0.46 * vTop);
         cc *= 0.82 + 0.3 * pn + 0.1 * (pf - 0.5);
         cc = mix(cc, cc * vec3(1.08, 1.02, 0.86), smoothstep(0.55, 0.8, pn) * 0.5);
-        cc *= mix(1.0, 0.74 + 0.5 * vnoise(vWP.xz * 9.0 + vWP.y * 11.0), smoothstep(0.7, 0.92, vTop));
         float cs = fbm3(vWP.xz * 0.0016 + uTime * vec2(0.0045, 0.0018));
-        diffuseColor.rgb = mix(cc, uStub * (0.75 + 0.3 * vTop), vCut) * vColor * (1.0 - uCloud * 0.36 * smoothstep(0.42, 0.68, cs));`)
+        diffuseColor.rgb = cc * vColor * (1.0 - uCloud * 0.36 * smoothstep(0.42, 0.68, cs));`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif');
     };
-    m.customProgramCacheKey = () => 'crop';
+    m.customProgramCacheKey = () => 'grass';
     return m;
   }
-  // Rebuild a paddock's plants for a new kind (crop type, pasture, stubble or bare).
-  setPlants(pd, kind) {
-    if (pd.kind === kind) return;
-    if (pd.inst) { this.scene.remove(pd.inst); pd.inst.material.dispose(); pd.inst.dispose(); pd.inst = null; }
-    pd.kind = kind; if (kind === 'bare') return;
-    const geoKey = kind === 'wheat' ? 'cereal' : kind === 'pasture' ? 'grass' : kind;
-    const base = this.geos[geoKey];
-    const dens = this.low ? 1.4 : 0.85;
-    const rowsGap = kind === 'pasture' ? 3.0 : kind === 'stubble' ? 3.6 : 2.7, colGap = kind === 'pasture' ? 3.0 : kind === 'stubble' ? 3.2 : 2.1;
-    const nr = Math.max(4, Math.round(pd.lenV / rowsGap / dens)), nc = Math.max(4, Math.round(pd.lenU / colGap / dens));
+  // A paddock's grass: tussocks scattered across it, thinner on the lighter country. Built once; sync() sets
+  // how tall and what colour they stand.
+  setPlants(pd) {
+    const base = this.grassGeo, dens = (this.low ? 1.5 : 0.95) / Math.sqrt(pd.look.cover), gap = 3.0;
+    const nr = Math.max(4, Math.round(pd.lenV / gap / dens)), nc = Math.max(4, Math.round(pd.lenU / gap / dens));
     const count = nr * nc;
     const geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; for (const k in base.attributes) geo.setAttribute(k, base.attributes[k]);
-    const uvA = new Float32Array(count * 2);
-    const mesh = new THREE.InstancedMesh(geo, this.cropMaterial(pd), count);
-    const r = rng(pd.id.length * 97 + kind.length), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color();
+    const mesh = new THREE.InstancedMesh(geo, this.grassMaterial(pd), count);
+    const r = rng(pd.id.length * 97 + pd.id.charCodeAt(0)), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), col = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
     let k = 0;
-    const jitter = kind === 'pasture' ? 0.9 : 0.25;
     for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
-      const v = (i + 0.5 + (r() - 0.5) * jitter) / nr, u = (j + 0.5 + (r() - 0.5) * (kind === 'pasture' ? 0.9 : 0.6)) / nc;
-      const uu = Math.min(0.985, Math.max(0.015, u)), vv = Math.min(0.985, Math.max(0.015, v));
-      const [x, z] = bilin(pd.c, uu, vv);
-      p.set(x, heightAt(x, z) + 0.1, z); q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * 6.28);
-      const sc = (kind === 'pasture' ? 2.3 : 2.8) * (0.85 + r() * 0.3); s.set(sc * 1.15, sc, sc * 1.15);
+      const v = (i + 0.5 + (r() - 0.5) * 0.9) / nr, u = (j + 0.5 + (r() - 0.5) * 0.9) / nc;
+      const [x, z] = bilin(pd.c, Math.min(0.985, Math.max(0.015, u)), Math.min(0.985, Math.max(0.015, v)));
+      p.set(x, heightAt(x, z) + 0.1, z); q.setFromAxisAngle(up, r() * 6.28);
+      const sc = 2.3 * (0.85 + r() * 0.3); s.set(sc * 1.15, sc, sc * 1.15);
       m4.compose(p, q, s); mesh.setMatrixAt(k, m4);
-      const b = 0.85 + r() * 0.25; col.setRGB(b, b, b * (0.95 + r() * 0.1)); mesh.setColorAt(k, col);
-      uvA[k * 2] = uu; uvA[k * 2 + 1] = vv; k++;
+      const b = 0.85 + r() * 0.25; col.setRGB(b, b, b * (0.95 + r() * 0.1)); mesh.setColorAt(k, col); k++;
     }
-    geo.setAttribute('aUV', new THREE.InstancedBufferAttribute(uvA, 2));
     mesh.receiveShadow = true; mesh.castShadow = false; mesh.frustumCulled = false;
     mesh.userData.base = Array.from({ length: count }, (_, i) => { const mm = new THREE.Matrix4(); mesh.getMatrixAt(i, mm); return mm; });
     pd.inst = mesh; pd.growth = -1; this.scene.add(mesh);
   }
   setGrowth(pd, h) {
-    if (!pd.inst || Math.abs(pd.growth - h) < 0.005) return; pd.growth = h;
+    if (!pd.inst || Math.abs(pd.growth - h) < 0.01) return; pd.growth = h;
     const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     pd.inst.userData.base.forEach((b, i) => { b.decompose(pos, q, s); m4.compose(pos, q, s.set(s.x, s.y * h, s.z)); pd.inst.setMatrixAt(i, m4); });
     pd.inst.instanceMatrix.needsUpdate = true;
   }
 
-  // Sync paddock visuals with simulation state.
+  // Sync the country with the simulation: each paddock's grass follows its feed, its land condition and the
+  // season; a burnt paddock is black, then flushes green with the next rain.
   sync(game) {
-    const S = game.S;
+    const S = game.S, t = S.t, grey = C('#9b927f');
     for (const p of S.paddocks) {
       const pd = this.pads[p.id]; if (!pd) continue;
-      const farmed = p.owned || p.leased;
-      let kind = 'bare'; const soil = new THREE.Color(p.id === 'creek' ? '#5d4535' : p.id === 'kelly' ? '#6f6250' : '#7a4f36');
+      const run = !!(p.owned || p.leased), L = pd.look;
+      pd.mesh.visible = run; if (pd.inst) pd.inst.visible = run;
+      if (pd.fence) pd.fence.visible = run;
+      if (!run) { pd.state = { run, feed: 0 }; continue; }
+      const norm = Math.max(1, game.normalGrowth(p)), feed = Math.max(0, Math.min(1.4, p.feed / norm)), cond = clamp01((p.cond ?? 70) / 100);
+      // Months since a wildfire (black for a season) or an early burn (a lighter, patchier scorch).
+      const fireAge = t - (p.fireT ?? -99), burnAge = t - (p.burnT ?? -99);
+      const char = Math.max(fireAge >= 0 && fireAge < 6 ? 1 - Math.max(0, fireAge - 1) / 5 : 0, burnAge >= 0 && burnAge < 4 ? 0.6 * (1 - Math.max(0, burnAge - 1) / 3) : 0);
+      const flush = Math.min(fireAge, burnAge) < 9 && this.green > 0.35 ? 0.25 : 0;
+      const g = clamp01(this.green + L.lean + (Math.min(1, feed) - 0.6) * 0.2 + flush);
+      const dry = C(L.dry).lerp(grey, this.bleach * 0.7), grass = dry.clone().lerp(C(L.lush), g);
       const stem = pd.uni.uStem.value, head = pd.uni.uHead.value;
-      pd.uni.uPast.value = 0;
-      if (p.crop) {
-        kind = p.crop.type; const s = p.crop.stage; const [a, b] = cropColours(kind, s); stem.copy(a); head.copy(b);
-        const hMul = kind === 'sorghum' ? 1.25 : kind === 'canola' ? 1.05 : 1;
-        this.setPlants(pd, kind); this.setGrowth(pd, (0.14 + 0.86 * Math.min(1, s / 0.65)) * hMul);
-        pd.mat.map = this.texRows; pd.mat.color.copy(soil).lerp(a, Math.min(0.75, s * 1.3)).lerp(b, s > 0.6 ? (s - 0.6) * 0.8 : 0);
-      } else if (p.use === 'pasture' || !farmed) {
-        kind = 'pasture'; const g = farmed ? this.green : this.green * 0.6;
-        stem.set('#8d8a4f').lerp(C('#567037'), g); head.set('#c4ad6f').lerp(C('#7f9a48'), g);
-        if (p.estab > 0) { stem.lerp(C('#6a8a3a'), 0.5); }
-        this.setPlants(pd, 'pasture'); this.setGrowth(pd, p.estab > 0 ? 0.35 : 0.55 + this.green * 0.45);
-        pd.mat.map = this.texGrass; pd.mat.color.set('#a99a62').lerp(C('#6a8040'), Math.min(1, g * 1.1)); pd.uni.uPast.value = farmed ? 0.85 : 0.7;
-      } else if (p.sinceHarvest < 9) {
-        kind = 'stubble'; stem.set('#b89a62'); head.set('#d1bb85');
-        this.setPlants(pd, 'stubble'); this.setGrowth(pd, Math.max(0.25, 0.6 - p.sinceHarvest * 0.04));
-        pd.mat.map = this.texRows; pd.mat.color.set('#c4a66c').lerp(soil, Math.min(0.55, p.sinceHarvest / 14));
-      } else { this.setPlants(pd, 'bare'); pd.mat.map = this.texRows; pd.mat.color.copy(soil); }
-      if (p.order && p.order.kind === 'sow') pd.mat.color.multiplyScalar(0.92);
-      // The land remembers: tired soil scalds, drought bleaches the feed, fire leaves the hills black.
-      const drought = S.mods.drought > S.t, burnt = S.mods.burnt > S.t && ['tophill', 'stony'].includes(p.id) && kind === 'pasture';
-      pd.uni.uScald.value = farmed ? Math.max(0, Math.min(1, (58 - p.soil) / 26)) * (kind === 'pasture' ? 0.6 : 1) + (drought && kind !== 'pasture' ? 0.25 : 0) : 0;
-      pd.uni.uBurn.value = burnt ? Math.min(1, (S.mods.burnt - S.t) / 3) : 0;
-      if (drought && kind === 'pasture') { stem.lerp(C('#a48e5c'), 0.55); head.lerp(C('#c9b07a'), 0.6); this.setGrowth(pd, 0.38); pd.mat.color.lerp(C('#b49a6a'), 0.5); }
-      if (burnt) { stem.set('#2a2622'); head.set('#4a4339'); this.setGrowth(pd, 0.12 + 0.3 * (1 - pd.uni.uBurn.value)); }
-      pd.uni.uCut.value = 0; pd.uni.uReveal.value = 99;
-      pd.mat.needsUpdate = true;
-      pd.state = { kind, farmed };
-      if (p.id === 'kelly') { this.kellySign.visible = !farmed; }
+      stem.copy(grass).multiplyScalar(0.9); head.copy(grass).lerp(C('#e3d3a2'), 0.4 * (1 - g));
+      const cover = clamp01(0.18 + 0.8 * Math.min(1, feed)) * (0.55 + 0.45 * cond) * L.cover;
+      pd.mat.color.set(L.soil).lerp(grass, Math.min(0.92, cover)); pd.uni.uPast.value = 0.3 * cover;
+      pd.uni.uScald.value = clamp01((62 - (p.cond ?? 70)) / 30) * 0.8;
+      pd.uni.uBurn.value = char;
+      let h = 0.22 + 0.78 * Math.min(1, feed) * (0.7 + 0.3 * cond);
+      if (char > 0.02) { stem.lerp(C('#2a2622'), char * 0.9); head.lerp(C('#4a4339'), char * 0.9); h = Math.min(h, 0.15 + 0.5 * (1 - char) + flush); }
+      this.setGrowth(pd, h);
+      pd.state = { run, feed, cond, char, green: g };
     }
     this.syncAtmos(S);
-    const own = S.own;
-    this.groups.silos.visible = own.silos; this.groups.solar.visible = own.solar; this.groups.shop.visible = own.shop;
-    this.groups.header.visible = own.header; this.groups.shelter.visible = own.shelter;
-    this.updateFlock(S.flock, S);
+    this.syncStation(S);
+    this.updateHerd(S);
     this.applyCos(S.cos, S.farmName);
-    const dam = S.climate.dam; this.dam.position.y = heightAt(-24, -16) + 0.3 + dam * 1.5; this.creekMesh.position.y = (Math.min(1, dam) - 0.7) * 1.4;
-    // Galahs feed on whichever paddock has grain or stubble.
-    const feed = S.paddocks.find(p => p.crop && p.crop.stage > 0.75) || S.paddocks.find(p => !p.crop && p.sinceHarvest < 6) || S.paddocks.find(p => p.id === 'creek');
-    if (feed) { const [x, z] = bilin(PAD_GEO[feed.id], 0.45, 0.55); this.galahSpot = [x, z]; }
+    // Water: the house dam and the turkey nest follow the season's storage, and the creek only runs in the wet.
+    const dam = S.climate.dam ?? 0.6, m = (2 + t) % 12, wet = [11, 0, 1, 2].includes(m) || dam > 0.75;
+    this.dam.position.y = heightAt(-24, -16) + 0.3 + dam * 1.5;
+    this.nest.position.y = heightAt(...TURKEY_NEST) + 0.7 + dam * 1.5;
+    this.creekFlow = wet ? clamp01(0.35 + dam * 0.8) : clamp01((dam - 0.45) * 1.6);
+    this.creekMesh.visible = this.creekFlow > 0.04; this.creekMesh.position.y = (this.creekFlow - 0.85) * 1.5;
+    // Galahs and corellas feed on the best-grassed paddock.
+    const best = S.paddocks.filter(p => this.pads[p.id]?.state?.run).sort((a, b) => this.pads[b.id].state.feed - this.pads[a.id].state.feed)[0];
+    if (best) { const [x, z] = bilin(PAD_GEO[best.id], 0.45, 0.55); this.galahSpot = [x, z]; }
     this.syncWild(S);
   }
 
-  // ---------- Fences: split-timber posts, strainer assemblies at the corners, three plain wires. ----------
-  buildFences() {
-    const posts = [], strain = [], wire = [], r = rng(55);
+  // ---------- Fences: steel pickets, strainer assemblies at the corners, three plain wires. ----------
+  // lines: [[a, b], ...] as [x, z] pairs. Returns a group, so a set of fences can be shown or hidden together.
+  fenceRun(lines, seed = 55, birds = false) {
+    const posts = [], strain = [], wire = [], r = rng(seed), G = new THREE.Group(); this.scene.add(G);
     const edge = (a, b, gap = 6.5) => {
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(2, Math.round(L / gap));
       for (let i = 0; i <= n; i++) {
@@ -428,53 +318,68 @@ export class World {
         if (i > 0) { const px = lerp(a[0], b[0], (i - 1) / n), pz = lerp(a[1], b[1], (i - 1) / n); for (const hh of [0.45, 0.85, 1.25]) { const sag = 0.06; wire.push(px, heightAt(px, pz) + hh, pz, (px + x) / 2, heightAt((px + x) / 2, (pz + z) / 2) + hh - sag, (pz + z) / 2, (px + x) / 2, heightAt((px + x) / 2, (pz + z) / 2) + hh - sag, (pz + z) / 2, x, heightAt(x, z) + hh, z); } }
       }
     };
-    for (const id in PAD_GEO) { const c = PAD_GEO[id]; for (let k = 0; k < 4; k++) edge(c[k], c[(k + 1) % 4]); }
-    for (let i = 0; i < this.boundary.length - 1; i++) { const a = this.boundary[i], b = this.boundary[i + 1]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 8) edge(a, b, 6); }
+    for (const [a, b, gap] of lines) edge(a, b, gap);
     const pm = this.M.post, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
     const pg = new THREE.BoxGeometry(0.14, 1.55, 0.12); pg.translate(0, 0.72, 0);
     const im = new THREE.InstancedMesh(pg, pm, posts.length); im.userData.scar = 'post';
-    // Post tops are kept for the birds that sit on them (gfx/wildlife.js).
-    this.postTops = [];
-    posts.forEach(([x, z], i) => { e.set((r() - 0.5) * 0.08, r() * 3, (r() - 0.5) * 0.08); q.setFromEuler(e); m4.compose(v.set(x, heightAt(x, z) - 0.05, z), q, s.set(0.85 + r() * 0.35, 0.9 + r() * 0.2, 0.85 + r() * 0.35)); im.setMatrixAt(i, m4); this.postTops.push([x, heightAt(x, z) - 0.05 + 1.495 * s.y, z]); });
-    im.castShadow = true; im.receiveShadow = true; this.scene.add(im);
+    posts.forEach(([x, z], i) => { e.set((r() - 0.5) * 0.08, r() * 3, (r() - 0.5) * 0.08); q.setFromEuler(e); m4.compose(v.set(x, heightAt(x, z) - 0.05, z), q, s.set(0.85 + r() * 0.35, 0.9 + r() * 0.2, 0.85 + r() * 0.35)); im.setMatrixAt(i, m4); if (birds) this.postTops.push([x, heightAt(x, z) - 0.05 + 1.495 * s.y, z]); });
+    im.castShadow = true; im.receiveShadow = true; G.add(im);
     // Strainer: a thick post with a diagonal stay.
     const sg = mergeGeos([tintGeo((() => { const g = new THREE.CylinderGeometry(0.17, 0.2, 1.9, 7); g.translate(0, 0.85, 0); return g; })(), '#ffffff'), tintGeo((() => { const g = new THREE.CylinderGeometry(0.08, 0.09, 2.3, 5); g.translate(0, 1.15, 0); g.rotateX(0.95); g.translate(0, 0.05, 0); return g; })(), '#ffffff')]);
     sg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(sg.attributes.position.count * 2).map((_, i) => (i % 2 ? sg.attributes.position.getY(i >> 1) / 2 : (i >> 1) % 7 / 7)), 2));
     const sm = new THREE.InstancedMesh(sg, pm, strain.length); sm.userData.scar = 'post';
     strain.forEach(([x, z, a], i) => { q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), a); m4.compose(v.set(x, heightAt(x, z) - 0.05, z), q, s.set(1, 1, 1)); sm.setMatrixAt(i, m4); });
-    sm.castShadow = true; sm.receiveShadow = true; this.scene.add(sm);
+    sm.castShadow = true; sm.receiveShadow = true; G.add(sm);
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-    this.scene.add(new THREE.LineSegments(wg, this.lineMat(0x55534d, 0.5)));
+    G.add(new THREE.LineSegments(wg, this.lineMat(0x55534d, 0.5)));
+    return G;
+  }
+  buildFences() {
+    // Post tops are kept for the birds that sit on them (gfx/wildlife.js).
+    this.postTops = [];
+    const sides = id => [0, 1, 2, 3].map(k => [PAD_GEO[id][k], PAD_GEO[id][(k + 1) % 4]]);
+    const main = Object.keys(PAD_GEO).filter(id => id !== 'outstation').flatMap(sides);
+    for (let i = 0; i < this.boundary.length - 1; i++) { const a = this.boundary[i], b = this.boundary[i + 1]; if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 8) main.push([a, b, 6]); }
+    this.fenceRun(main, 55, true);
+    // The outstation's fences show only while it is yours to run.
+    this.pads.outstation.fence = this.fenceRun(sides('outstation'), 57);
+    // Subdivision fencing and laneways, once built: each big paddock split in four, with a lane down the middle of the run.
+    const sub = [];
+    for (const id of ['bullwaddy', 'seven', 'jumpup', 'coolibah', 'brolga', 'turkey', 'desert']) { const c = PAD_GEO[id]; sub.push([bilin(c, 0.5, 0), bilin(c, 0.5, 1), 9], [bilin(c, 0, 0.5), bilin(c, 1, 0.5), 9]); }
+    for (const dz of [-4, 4]) sub.push([[-186, -45 + dz], [-52, -47 + dz], 9], [[70, -46 + dz], [192, -40 + dz], 9]);
+    this.groups.fencing = this.fenceRun(sub, 59); this.groups.fencing.visible = false;
   }
 
-  // ---------- Trees: river red gums on the creek, box gums in the paddocks, remnant woodland on the hills. ----------
+  // ---------- Trees: coolibahs along the creek, a few shade trees round the homestead, lancewood and bullwaddy
+  // scrub in Bullwaddy paddock, and thin timber far out. The downs themselves are open grass. ----------
   buildTrees() {
     const r = rng(42);
     this.leafAtlas = TX.leafAtlas(); this.treeMat = treeMaterials(this.leafAtlas);
-    this.jacarandaMat = treeMaterials(TX.leafAtlas([[262, 52, 60], [270, 48, 64], [255, 44, 56], [276, 40, 68]], 77, true)).leaves;
+    this.jacarandaMat = treeMaterials(TX.leafAtlas([[6, 72, 50], [12, 74, 54], [2, 66, 46], [18, 70, 56]], 77, true)).leaves;
     if (!this.low) { this.treeMat.leaves.alphaToCoverage = true; this.jacarandaMat.alphaToCoverage = true; }
-    const V = [['redgum', 1], ['redgum', 2], ['redgum', 3], ['box', 4], ['box', 5], ['tall', 6], ['stag', 7], ['sapling', 8], ['box', 9]];
+    const V = [['redgum', 1], ['redgum', 2], ['redgum', 3], ['box', 4], ['box', 5], ['tall', 6], ['stag', 7], ['sapling', 8], ['box', 9], ['mulga', 10]];
     const geos = V.map(([k, s]) => gumGeometry(s * 131, k)), far = V.map(([k, s]) => gumGeometry(s * 131 + 7, k, 1));
     const spots = [];
     const pick = (opts) => opts[Math.floor(r() * opts.length)];
     const free = (x, z) => !nearRoad(x, z, 6) && !inYard(x, z, 0.5) && !inBuilding(x, z, 3) && distPoly(x, z, CREEK) > 4 && !inAnyPad(x, z, 3);
-    // River red gums line the creek.
+    // Coolibahs line the creek.
     for (let i = 0; i < CREEK.length - 1; i++) { const [ax, az] = CREEK[i], [bx, bz] = CREEK[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 12); for (let k = 0; k < n; k++) { if (r() < 0.1) continue; const t = k / n, side = r() < 0.5 ? -1 : 1, off = 7 + r() * 9; const x = lerp(ax, bx, t) - (bz - az) / L * off * side, z = lerp(az, bz, t) + (bx - ax) / L * off * side; if (!free(x, z)) continue; spots.push([x, z, 0.9 + r() * 0.45, r() < 0.12 ? 6 : pick([0, 1, 2])]); } }
     // Box gums along the road, round the homestead, at paddock corners and as old paddock trees.
-    for (let i = 0; i < ROAD.length - 1; i++) { const [ax, az] = ROAD[i], [bx, bz] = ROAD[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 26); for (let k = 0; k < n; k++) { if (r() < 0.25) continue; const side = r() < 0.5 ? -1 : 1, x = lerp(ax, bx, k / n) + side * (11 + r() * 4), z = lerp(az, bz, k / n) + (r() - 0.5) * 6; if (free(x, z)) spots.push([x, z, 0.8 + r() * 0.3, pick([3, 4, 5, 8])]); } }
+    for (let i = 0; i < ROAD.length - 1; i++) { const [ax, az] = ROAD[i], [bx, bz] = ROAD[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 26); for (let k = 0; k < n; k++) { if (r() < 0.72) continue; const side = r() < 0.5 ? -1 : 1, x = lerp(ax, bx, k / n) + side * (11 + r() * 4), z = lerp(az, bz, k / n) + (r() - 0.5) * 6; if (free(x, z)) spots.push([x, z, 0.8 + r() * 0.3, pick([3, 4, 5, 8])]); } }
     for (const [x, z, v] of [[-50, -10, 3], [-30, 30, 5], [-18, 44, 4], [28, 40, 3], [52, -34, 8], [-44, 8, 4], [14, 46, 5], [-12, -30, 8], [56, 36, 7], [-44, 30, 7], [-22, 26, 8], [6, 16, 4]].filter(([x, z]) => !inBuilding(x, z, 1))) spots.push([x + (r() - 0.5) * 3, z + (r() - 0.5) * 3, 0.8 + r() * 0.3, v]);
-    for (const [x, z, v] of [[-110, -110, 0], [-140, -80, 6], [130, -90, 3], [120, 20, 0], [150, 40, 1], [-110, 140, 2], [110, 150, 4], [-95, 0, 6]]) spots.push([x, z, 1.15 + r() * 0.25, v]);
-    for (const id in PAD_GEO) { const c = PAD_GEO[id]; for (const k of [0, 1, 2, 3]) if (r() < 0.6) { const x = c[k][0] + (r() - 0.5) * 8, z = c[k][1] + (r() - 0.5) * 8; if (free(x, z)) spots.push([x, z, 0.8 + r() * 0.35, pick([3, 4, 8, 0])]); } }
-    // Remnant woodland: clumps on the hills and in gullies, thinning into open country.
-    const clumps = this.low ? 60 : 115;
+    for (const [x, z, v] of [[130, -90, 3], [120, 20, 4], [-150, 20, 0], [-120, -10, 1], [110, 150, 4], [-95, 30, 6]]) spots.push([x, z, 1.0 + r() * 0.25, v]);
+    for (const id in PAD_GEO) { const c = PAD_GEO[id]; for (const k of [0, 1, 2, 3]) if (r() < 0.2) { const x = c[k][0] + (r() - 0.5) * 8, z = c[k][1] + (r() - 0.5) * 8; if (free(x, z)) spots.push([x, z, 0.8 + r() * 0.35, pick([3, 4, 8, 0])]); } }
+    // Lancewood and bullwaddy: thick, dark scrub across Bullwaddy paddock, thinning towards the downs.
+    { const c = PAD_GEO.bullwaddy; for (let i = 0; i < (this.low ? 130 : 260); i++) { const u = 0.03 + r() * 0.94, v = 0.03 + r() * 0.94; if (r() < smooth(0.55, 1, u) * 0.6) continue; const [x, z] = bilin(c, u, v); spots.push([x, z, 0.85 + r() * 0.6, r() < 0.75 ? 9 : 7]); } }
+    // Timber far out: a few clumps on the low rises, thinning into open country.
+    const clumps = this.low ? 24 : 46;
     for (let i = 0; i < clumps; i++) {
       const a = r() * 6.28, d = 300 + r() * 560, cx = Math.cos(a) * d * 1.2, cz = Math.sin(a) * d - 20;
       if (cz > 300 && Math.abs(cx) < 60) continue;
       const n = 4 + Math.floor(r() * 10), rad = 18 + r() * 40;
-      for (let k = 0; k < n; k++) { const x = cx + (r() - 0.5) * rad * 2, z = cz + (r() - 0.5) * rad * 2; if (Math.abs(x) < 250 && z > -230 && z < 260) continue; spots.push([x, z, 0.85 + r() * 0.5, pick([3, 4, 5, 8, 0, 1])]); }
+      for (let k = 0; k < n; k++) { const x = cx + (r() - 0.5) * rad * 2, z = cz + (r() - 0.5) * rad * 2; if ((Math.abs(x) < 250 && z > -230 && z < 260) || inAnyPad(x, z, -8)) continue; spots.push([x, z, 0.85 + r() * 0.5, pick([3, 4, 5, 8, 0, 1])]); }
     }
-    for (let i = 0; i < (this.low ? 170 : 330); i++) { const a = r() * 6.28, d = 260 + r() * 620; const x = Math.cos(a) * d * 1.2, z = Math.sin(a) * d - 20; if ((z > 300 && Math.abs(x) < 60) || (Math.abs(x) < 250 && z > -230 && z < 260)) continue; spots.push([x, z, 0.8 + r() * 0.5, pick([0, 1, 3, 4, 8, 6])]); }
-    for (const [x, z] of this.farmTreeSpots || []) spots.push([x, z, 0.8 + r() * 0.3, pick([3, 4, 8])]);
+    for (let i = 0; i < (this.low ? 70 : 130); i++) { const a = r() * 6.28, d = 260 + r() * 620; const x = Math.cos(a) * d * 1.2, z = Math.sin(a) * d - 20; if ((z > 300 && Math.abs(x) < 60) || (Math.abs(x) < 250 && z > -230 && z < 260) || inAnyPad(x, z, -8)) continue; spots.push([x, z, 0.8 + r() * 0.5, pick([0, 1, 3, 4, 8, 6])]); }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     // Near trees get full detail and cast shadows; trees out towards the horizon are simpler and don't.
     const placeAll = (list, parent, set = geos, shadow = true) => set.forEach((g, gi) => {
@@ -490,10 +395,7 @@ export class World {
     const isFar = ([x, z]) => Math.hypot(x, z - 10) > 400;
     placeAll(spots.filter(s => !isFar(s)), this.scene); placeAll(spots.filter(isFar), this.scene, far, false);
     this.treeCount = spots.length;
-    // Shelterbelts appear when built: young gums along the paddock edges.
-    const sb = this.groups = this.groups || {}; sb.shelter = new THREE.Group(); this.scene.add(sb.shelter);
-    const belt = []; for (const id of ['tophill', 'stony', 'creek', 'back', 'redgum']) { const c = PAD_GEO[id]; for (let i = 0; i < 16; i++) { const t = (i + 0.5) / 16; belt.push([lerp(c[0][0], c[1][0], t) + (r() - 0.5) * 2, lerp(c[0][1], c[1][1], t) - 3.5 + (r() - 0.5) * 2, 0.75 + r() * 0.35, r() < 0.7 ? 7 : 8]); } }
-    placeAll(belt, sb.shelter);
+    this.groups = this.groups || {};
   }
 
   // Leafy scrub: wattles and young gums in clumps along fences and the creek.
@@ -514,7 +416,7 @@ export class World {
     this.roofMat.color.set(pick('roof', A.roof)[1]); this.wallMat.color.set(pick('walls', A.walls)[1]); this.uteMat.color.set(pick('ute', A.ute)[1]);
     const sg = pick('sign', A.sign); this.setSign(name, [sg[1], sg[2]]);
     for (const k in this.cosG) this.cosG[k].visible = !!A[k];
-    for (const m of this.smallSilos) m.material = A.mural ? this.muralMat : this.siloMetal;
+    if (this.houseTank) this.houseTank.material = A.mural ? this.muralMat : this.M.tank;
     if (A.arch && this._archName !== name) { this._archName = name; const x = this.archCanvas.getContext('2d'); x.fillStyle = '#3b2e24'; x.fillRect(0, 0, 1024, 180); x.fillStyle = '#e8d6a0'; x.textAlign = 'center'; x.textBaseline = 'middle'; let size = 104; x.font = `800 ${size}px "Big Shoulders Stencil Display", "Big Shoulders Stencil", Impact, sans-serif`; while (x.measureText(name.toUpperCase()).width > 960 && size > 40) { size -= 4; x.font = `800 ${size}px "Big Shoulders Stencil Display", "Big Shoulders Stencil", Impact, sans-serif`; } x.fillText(name.toUpperCase(), 512, 96); this.archTex.needsUpdate = true; }
   }
   animCos(T) {
@@ -538,7 +440,8 @@ export class World {
     this.tod = tod;
     const h = ((tod % 24) + 24) % 24;
     const ang = (h - 6) / 12 * Math.PI;
-    const maxEl = { Summer: 1.0, Autumn: 0.78, Winter: 0.62, Spring: 0.82 }[this.season] || 0.8;
+    // The sun stands high all year this far north: nearly overhead in the wet, a little lower in the dry.
+    const maxEl = [1, 1, 0.97, 0.92, 0.86, 0.82, 0.83, 0.88, 0.94, 0.98, 1, 1][this.month ?? 2];
     const el = Math.sin(ang) * maxEl;
     const dir = new THREE.Vector3(Math.cos(ang) * 0.95, el, -0.45).normalize();
     this.sun.position.copy(dir).multiplyScalar(700).add(this.controls.target); this.sun.target.position.copy(this.controls.target); this._sunAt = this.controls.target.clone();
@@ -582,22 +485,24 @@ export class World {
     const key = Math.round(h * 6) + '|' + Math.round(cover * 10) + '|' + Math.round(wet * 10) + '|' + Math.round(haze * 10) + '|' + Math.round(this.arid * 8) + '|' + Math.round((this.wxA?.dust || 0) * 8) + '|' + Math.round((this.wxA?.storm || 0) * 8);
     if (key !== this._envKey) { this._envKey = key; this.envDirty = true; }
   }
-  setSeason(season, green, dryness, cloud, month = 3) {
-    // Each season rests at its own hour: hard summer afternoons, gold autumn evenings, misty winter mornings, fresh spring mornings.
-    this.restTod = { Summer: 14.9, Autumn: 16.3, Winter: 8.7, Spring: 10.4 }[season] ?? 16.2;
+  setSeason(season, green, dryness, cloud, month = 2) {
+    // Each part of the year rests at its own hour: steamy wet-season afternoons, clear early-dry mornings,
+    // long gold evenings in the dry, and the hard white light of the build-up.
+    this.restTod = { 'The Wet': 15.6, 'Early dry': 9.4, 'The Dry': 16.6, 'Late dry': 16.9, 'Build-up': 14.2 }[season] ?? 16.2;
     if (!this.anim && !this.observe && !this.holdTime) this.tod = this.restTod;
-    this.season = season; if (this.neigh) this.tintNeighbours(month, green); this.green = green; this.rawGreen = green; this.dryness = dryness; this.cloud = cloud; WU.uCloud.value = Math.min(1, 0.25 + cloud * 0.6);
+    this.season = season; this.month = month; this.bleach = BLEACH[month] ?? 0; this.green = green; this.rawGreen = green; this.dryness = dryness; this.cloud = cloud; WU.uCloud.value = Math.min(1, 0.25 + cloud * 0.6);
     this.applyGrass();
-    WU.uFlower.value = [8, 9, 10].includes(month) ? Math.min(1, green * 1.4) : 0;
+    // Wildflowers on the downs as the wet finishes.
+    WU.uFlower.value = [2, 3].includes(month) ? Math.min(1, green * 1.1) : 0;
     this.setTime(this.tod);
   }
 
-  // Pasture colours follow the season's rain and the edge country's mood.
+  // Grass colours follow the season's rain: green in the wet, straw as it hays off, grey-brown late in the dry.
   applyGrass() {
     const ad = Math.max(0, this.arid - 0.5) * 2, aw = Math.max(0, 0.5 - this.arid) * 2;
-    WU.uDry.value.set('#c8b583').lerp(new THREE.Color('#d0b27a'), this.dryness).lerp(new THREE.Color('#c99d74'), ad * 0.55);
-    WU.uGreen.value = Math.min(1, (this.rawGreen ?? this.green) * (1 - ad * 0.35) + aw * 0.32);
-    WU.uLush.value.set('#7f9a50').lerp(new THREE.Color('#90995a'), this.dryness * 0.5).lerp(new THREE.Color('#86905e'), ad * 0.5).lerp(new THREE.Color('#6f9a4e'), aw * 0.35);
+    WU.uDry.value.set('#cdb67c').lerp(new THREE.Color('#9b927f'), this.bleach * 0.7).lerp(new THREE.Color('#c99d74'), ad * 0.35);
+    WU.uGreen.value = Math.min(1, (this.rawGreen ?? this.green) * (1 - ad * 0.3) + aw * 0.12);
+    WU.uLush.value.set('#6f953f').lerp(new THREE.Color('#86905e'), ad * 0.5).lerp(new THREE.Color('#5f9a44'), aw * 0.3);
   }
   // The edge country's mood, 0 (wet farmland) to 1 (dry outback). It eases across a few seconds, so a month
   // end shows the country turning. The first value is applied at once.
@@ -608,7 +513,7 @@ export class World {
   applyArid() {
     WU.uArid.value = this.arid; this._aridApplied = this.arid;
     if (this.grade) this.grade.uniforms.uArid.value = this.arid;
-    this.applyGrass(); if (this.neigh && this._tintArgs) this.tintNeighbours(...this._tintArgs);
+    this.applyGrass();
     if (this.outbackMats) for (const f of this.outbackMats) f(this.arid);
     if (!this.anim) this.setTime(this.tod);
   }
@@ -616,19 +521,21 @@ export class World {
   // ---------- Month timelapse ----------
   playMonth(R, game, done) {
     const jobs = [];
-    for (const id of R.jobs.harvest) jobs.push({ kind: 'harvest', id });
-    for (const id of R.jobs.sow) jobs.push({ kind: 'sow', id });
-    const rainy = R.weather.rain / Math.max(1, R.weather.mean);
+    for (const id of R.jobs?.fire || []) jobs.push({ kind: 'fire', id });
+    for (const id of R.jobs?.burn || []) jobs.push({ kind: 'burn', id });
+    for (const id of R.jobs?.muster || []) jobs.push({ kind: 'muster', id });
+    if ((R.sales || []).length) jobs.push({ kind: 'truck', head: R.sales.reduce((n, s) => n + (s.n || 0), 0) });
+    const list = jobs.filter(j => j.kind === 'truck' || this.pads[j.id]).slice(0, 5);
+    // Rain in the timelapse goes by the millimetres that fell, not by the month's average: 3 mm in July is a dry month.
+    const mm = R.weather?.rain || 0;
     this._job = -1;
-    this.monthStorm = !!(R.weather.storm || R.weather.hail);
-    this.anim = { t: 0, tod0: this.tod, dur: this.reduced ? 0.01 : Math.max(5.5, 3 + jobs.length * 2.2), jobs, rain: Math.min(1, Math.max(0, (rainy - 0.7) * 0.9)), done, R, game, frost: R.weather.frost, synced: false };
-    for (const j of jobs) { const pd = this.pads[j.id]; if (j.kind === 'harvest') { const lh = game.pad(j.id).lastHarvest; if (lh) { this.setPlants(pd, lh.type); this.setGrowth(pd, lh.type === 'sorghum' ? 1.25 : 1); const [a, b] = cropColours(lh.type, 1); pd.uni.uStem.value.copy(a); pd.uni.uHead.value.copy(b); } } }
-    for (const j of jobs) if (j.kind === 'sow') { const pd = this.pads[j.id]; const p = game.pad(j.id); if (p.crop) { this.setPlants(pd, p.crop.type); this.setGrowth(pd, 0.16); const [a, b] = cropColours(p.crop.type, 0); pd.uni.uStem.value.copy(a); pd.uni.uHead.value.copy(b); pd.uni.uReveal.value = 0; } }
+    this.monthStorm = !!R.weather?.storm || mm > 90;
+    this.anim = { t: 0, tod0: this.tod, dur: this.reduced ? 0.01 : Math.max(5.5, 3.4 + list.length * 2.4), jobs: list, rain: clamp01((mm - 18) / 110), done, R, game };
   }
   skip() { if (this.anim) this.anim.t = this.anim.dur; }
 
   frame() {
-    // While the living title painting covers the farm, the world rests (js/title-scene.js).
+    // While the living title painting covers the station, the world rests (js/title-scene.js).
     if (this.hold) { this.clock.getDelta(); return; }
     const raw = this.clock.getDelta(), dt = Math.min(0.05, raw); const T = this.U.time.value += dt;
     const ctl = this.controls;
@@ -637,7 +544,7 @@ export class World {
     if (this.orbit && !this.walkState) { const a = dt * 0.035; const p = this.camera.position.clone().sub(ctl.target); p.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); this.camera.position.copy(ctl.target).add(p); }
     if (this.walkState) this.updateWalk(dt);
     else {
-    if (!this.observe && !this.flyAnim) { ctl.target.x = Math.max(-260, Math.min(260, ctl.target.x)); ctl.target.z = Math.max(-240, Math.min(280, ctl.target.z)); ctl.target.y = this._lockY ?? 0; }
+    if (!this.observe && !this.flyAnim) { ctl.target.x = Math.max(-260, Math.min(260, ctl.target.x)); ctl.target.z = Math.max(-330, Math.min(280, ctl.target.z)); ctl.target.y = this._lockY ?? 0; }
     ctl.maxPolarAngle = this.observe ? 1.62 : 1.4; ctl.minDistance = this.observe ? 12 : 40;
     ctl.update();
     }
@@ -646,7 +553,7 @@ export class World {
     const gy = heightAt(this.camera.position.x, this.camera.position.z) + 2.5; if (!this.walkState && this.camera.position.y < gy) this.camera.position.y = gy;
     this.sky.position.copy(this.camera.position); this.stars.position.copy(this.camera.position);
     this.U.wind.value = 0.7 + 0.5 * Math.sin(T * 0.3) + this.rain * 0.8;
-    if (this.fan) this.fan.rotation.z -= dt * (2.2 + this.U.wind.value * 2.4);
+    for (const f of this.fans || []) f.rotation.z -= dt * (2.2 + this.U.wind.value * 2.4);
     if (this.hoist) this.hoist.rotation.y += dt * 0.25 * this.U.wind.value;
     this.skyU.time.value = T;
     if (this.aridTarget !== null && Math.abs(this.aridTarget - this.arid) > 0.0005) { this.arid += (this.aridTarget - this.arid) * Math.min(1, dt * 0.5); if (Math.abs(this.arid - this._aridApplied) > 0.006 || Math.abs(this.aridTarget - this.arid) <= 0.0005) this.applyArid(); }
@@ -659,31 +566,15 @@ export class World {
       this.setTime(tod);
       const rainK = A.rain * Math.sin(Math.min(1, k * 1.25) * Math.PI);
       this.rain = rainK; this.rainMesh.visible = rainK > 0.02; if (this.onRain) this.onRain(rainK); this.rainMesh.material.opacity = 0.45 * rainK;
-      const n = A.jobs.length;
-      this.workHeader.visible = false; this.workTractor.visible = false; this.seeder.visible = false; this.dust.visible = false;
-      if (n) {
-        const jk = Math.min(0.999, Math.max(0, (k - 0.32) / 0.56)) * n, ji = Math.floor(jk), jf = jk - ji, j = A.jobs[ji];
-        if (this.onJob && j && k > 0.32 && k < 0.88 && this._job !== ji) { this._job = ji; this.onJob(j); }
-        if (j && k > 0.32 && k < 0.88) {
-          const pd = this.pads[j.id], passes = pd.uni.uPasses.value, prog = jf * passes;
-          const i = Math.floor(prog), f = prog - i, u = i % 2 === 0 ? f : 1 - f, v = (i + 0.5) / passes;
-          const [x, z] = bilin(pd.c, u, v), [x2, z2] = bilin(pd.c, Math.min(1, Math.max(0, u + (i % 2 === 0 ? 0.02 : -0.02))), v);
-          const veh = j.kind === 'harvest' ? this.workHeader : this.workTractor;
-          veh.visible = true; veh.position.set(x, heightAt(x, z) + 0.2, z); veh.rotation.y = Math.atan2(x2 - x, z2 - z);
-          if (j.kind === 'harvest') { pd.uni.uCut.value = prog + 0.0001; this.emitDust(x, heightAt(x, z) + 3, z, dt); if (this.reel) this.reel.rotation.x += dt * 4; }
-          else { pd.uni.uReveal.value = prog; this.seeder.visible = true; const back = new THREE.Vector3(0, 0, -7).applyAxisAngle(new THREE.Vector3(0, 1, 0), veh.rotation.y); this.seeder.position.set(x + back.x, heightAt(x + back.x, z + back.z) + 0.1, z + back.z); this.seeder.rotation.y = veh.rotation.y; if (Math.random() < 0.5) this.emitDust(x + back.x, heightAt(x, z) + 1, z + back.z, dt, 2); }
-          for (let q = 0; q < ji; q++) { const pq = this.pads[A.jobs[q].id]; if (A.jobs[q].kind === 'harvest') pq.uni.uCut.value = passes + 1; else pq.uni.uReveal.value = 99; }
-        }
-      }
-      WU.uFrost.value = A.frost ? Math.max(0, 1 - Math.abs(k - 0.36) / 0.1) * 0.8 : 0;
+      this.playJobs(A, k, dt);
       if (k >= 1) {
-        this.anim = null; this.rain = 0; this.monthStorm = false; this.rainMesh.visible = false; this.workHeader.visible = false; this.workTractor.visible = false; this.seeder.visible = false; this.dust.visible = false; WU.uFrost.value = 0;
+        this.anim = null; this.rain = 0; this.monthStorm = false; this.rainMesh.visible = false; this.endJobs();
         this.setTime(this.restTod ?? 16.2); A.done && A.done();
       }
     }
     if (this.rainMesh.visible) this.updateRain(dt);
     if (this.dust.visible || this.dustP.some(p => p.life > 0)) this.updateDust(dt);
-    this.updateSheep(dt, T); this.updateDogs(dt, T); this.updatePassers(dt); this.updateRoos(dt, T); this.updateScenery(dt);
+    this.updateCattle(dt, T); this.updateStation(dt, T); this.updateDogs(dt, T); this.updatePassers(dt); this.updateRoos(dt, T); this.updateScenery(dt);
     this.updateBirds(dt); this.animCos(T); this.updateWeatherMoods(dt); this.updateAtmos(dt, T);
     if (this.selected) this.selected.outline.material.opacity = 0.55 + 0.35 * Math.sin(T * 3);
     // Re-light the environment from the sky when the light has changed (at most a few times a second).
@@ -740,7 +631,7 @@ export class World {
   // ---------- Interaction ----------
   bindPointer(canvas) {
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(); let down = null;
-    const hit = e => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, this.camera); const hs = ray.intersectObjects(Object.values(this.pads).map(p => p.mesh)); return hs.length ? hs[0].object.userData.pad : null; };
+    const hit = e => { const r = canvas.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, this.camera); const hs = ray.intersectObjects(Object.values(this.pads).filter(p => p.mesh.visible).map(p => p.mesh)); return hs.length ? hs[0].object.userData.pad : null; };
     // A tap picks a paddock; a drag turns the farm. Fingers wobble more than a mouse, and a second finger
     // (a pinch or a two-finger slide) means the touch was never a tap.
     const fingers = new Set(); let multi = false;
@@ -757,11 +648,11 @@ export class World {
   }
   select(id) {
     if (this.selected) { this.selected.outline.visible = false; }
-    this.selected = id ? this.pads[id] : null;
+    this.selected = (id && this.pads[id]) || null;
     if (this.selected) { const o = this.selected.outline; o.material.color.set(0xefe3c4); o.visible = true; }
   }
   focus(id, dist) {
-    const to = id ? this.pads[id].center.clone().setY(0) : new THREE.Vector3(0, 0, 10);
+    const to = id && this.pads[id] ? this.pads[id].center.clone().setY(0) : new THREE.Vector3(0, 0, 10);
     if (id && this.panelOffset) { const right = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).cross(new THREE.Vector3(0, 1, 0)).normalize().multiplyScalar(-1); to.addScaledVector(right, (dist ?? 300) * this.panelOffset); }
     this.focusAnim = { t: 0, from: this.controls.target.clone(), to, d0: this.camera.position.distanceTo(this.controls.target), d1: dist ?? (id ? 300 : 560) };
   }
@@ -773,4 +664,4 @@ export class World {
     if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); }
   }
 }
-Object.assign(World.prototype, BuildingMethods, FaunaMethods, AtmosMethods, WeatherMethods, SceneryMethods, OutbackMethods, SiteMethods, WalkMethods, ModelMethods, MomentMethods, WildlifeMethods, FireScarMethods);
+Object.assign(World.prototype, BuildingMethods, StationMethods, FaunaMethods, AtmosMethods, WeatherMethods, SceneryMethods, OutbackMethods, SiteMethods, WalkMethods, ModelMethods, MomentMethods, WildlifeMethods);
