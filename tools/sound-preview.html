@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kurrajong Downs: sound preview</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; background: #f3ede1; color: #2b2419; margin: 0; padding: 20px 16px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } p { margin: 0 0 14px; color: #5d5243; max-width: 46em; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+  button { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid #b9a98e; background: #fffaf0; cursor: pointer; }
+  button:active { background: #e8dcc4; }
+  label { display: inline-flex; gap: 6px; align-items: center; margin-right: 14px; }
+  h2 { font-size: 15px; margin: 18px 0 2px; }
+  #log { font: 12px/1.4 ui-monospace, monospace; color: #6b5f4e; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Sound preview</h1>
+<p>Each button plays one of the game's synthesised sounds, so you can hear them without playing to the right moment. Serve the game folder (for example <code>npx serve</code>) and open <code>tools/sound-preview.html</code>. The land ticks along as it does in the game, following the time and month below.</p>
+<div class="row"><button id="go">Start sound</button>
+  <label>Time <input id="tod" type="range" min="0" max="23.5" step="0.5" value="7"><span id="todv">7:00</span></label>
+  <label>Month <select id="month"></select></label>
+  <label>Wind <input id="wind" type="range" min="0" max="1" step="0.05" value="0.4"></label>
+</div>
+<h2>On the farm</h2>
+<div class="row">
+  <button data-k="near-mill">Stand by the windmill</button><button data-k="gate">Gate</button><button data-k="mob">Mob, dogs working</button><button data-k="lamb">A lamb</button><button data-k="ute">Ute heads out</button><button data-k="tractor">Tractor at work (5 s)</button><button data-k="passer">Car on the road</button>
+</div>
+<h2>Weather and night</h2>
+<div class="row">
+  <button data-k="rain">Rain on the iron (12 s)</button><button data-k="thunder-near">Thunder, close</button><button data-k="thunder-far">Thunder, far</button><button data-k="night">Warm night (crickets)</button><button data-k="winter-night">Winter night</button>
+</div>
+<h2>Fire</h2>
+<div class="row"><button data-k="siren">Brigade siren and tanker</button></div>
+<h2>Music transitions</h2>
+<div class="row"><button data-k="m-wet">Play a green-season cue</button><button data-k="m-dry">Land dries off (crossfade)</button><button data-k="m-rain">Drought breaks (First Rain)</button><button data-k="m-duck">Duck under a big sound</button></div>
+<div id="log"></div>
+<script type="module">
+import { Sound } from '../js/audio.js';
+const S = window.__kdSound = new Sound(), $ = q => document.querySelector(q), log = m => { $('#log').textContent = m + '\n' + $('#log').textContent; };
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+months.forEach((m, i) => $('#month').insertAdjacentHTML('beforeend', `<option value="${i}" ${i === 9 ? 'selected' : ''}>${m}</option>`));
+const scene = () => { S.setScene({ month: +$('#month').value, wind: +$('#wind').value, arid: 0.35, dust: 0, storm: 0, heat: [0, 1, 11].includes(+$('#month').value) ? 0.5 : 0 }); S.setTod(+$('#tod').value); $('#todv').textContent = `${Math.floor($('#tod').value)}:${$('#tod').value % 1 ? '30' : '00'}`; };
+for (const id of ['#tod', '#month', '#wind']) $(id).oninput = scene;
+const ear = (x, z) => S.setEar(x, z, 0, -1);
+S.setMobs([{ x: 30, z: -90, n: 40, lambs: 0.3 }, { x: -110, z: -110, n: 30, lambs: 0.2 }]);
+ear(14, 14);
+$('#go').onclick = () => { S.start(); scene(); S.music.on = true; log('Sound on'); };
+const acts = {
+  'near-mill': () => ear(8, -40),
+  gate: () => S.gate(0.12, 0.3),
+  mob: () => { S.stir(30, -90); S.bark(0.4, 0.2); },
+  lamb: () => S.bleat(0.25, -0.2, true),
+  ute: () => { ear(14, 14); S.uteRun(); },
+  tractor: () => { S.machinery(true, 120, -100); setTimeout(() => S.machinery(false), 5000); },
+  passer: () => { let k = 0; const iv = setInterval(() => { k += 0.05; S.setEngine(Math.sin(Math.min(1, k) * Math.PI), Math.cos(k * Math.PI) * 0.8); if (k >= 1) { clearInterval(iv); S.setEngine(0); } }, 250); },
+  rain: () => { S.setRain(0.8); setTimeout(() => S.setRain(0), 12000); },
+  'thunder-near': () => S.thunder(1, 0.1),
+  'thunder-far': () => S.thunder(0.6, 0.85),
+  night: () => { $('#tod').value = 22; $('#month').value = 0; scene(); },
+  'winter-night': () => { $('#tod').value = 22; $('#month').value = 6; scene(); },
+  siren: () => S.brigade(),
+  'm-wet': () => { S.music.setScene({ arid: 0.2 }); S.music.play('seasons'); },
+  'm-dry': () => S.music.setScene({ arid: 0.8, drought: true }),
+  'm-rain': () => S.music.rainBreak(),
+  'm-duck': () => S.music.duckFor(5, 0.4),
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b) return; if (!S.on) { S.start(); scene(); S.music.on = true; } try { acts[b.dataset.k](); log(b.textContent); } catch (err) { log('Error: ' + err.message); console.error(err); } });
+</script>
+</body>
+</html>

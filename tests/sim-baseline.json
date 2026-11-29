@@ -1,0 +1,52 @@
+[
+ {
+  "seed": 20270301,
+  "t": 60,
+  "ended": "complete",
+  "nw": 4619256,
+  "cash": 628799,
+  "grade": "B",
+  "events": 48,
+  "hash": "598729217b776cd4"
+ },
+ {
+  "seed": 12345,
+  "t": 48,
+  "ended": "sold",
+  "nw": 5679045,
+  "cash": 864057,
+  "grade": "AA",
+  "events": 37,
+  "hash": "e87e8077cd502263"
+ },
+ {
+  "seed": 987654,
+  "t": 60,
+  "ended": "complete",
+  "nw": 5600244,
+  "cash": 814913,
+  "grade": "B",
+  "events": 45,
+  "hash": "db1d788da97846ed"
+ },
+ {
+  "seed": 4242,
+  "t": 54,
+  "ended": "sold",
+  "nw": 5272420,
+  "cash": 481966,
+  "grade": "A",
+  "events": 41,
+  "hash": "1f0dfdd4b1092fe7"
+ },
+ {
+  "seed": 777,
+  "t": 60,
+  "ended": "complete",
+  "nw": 5400448,
+  "cash": 835942,
+  "grade": "BBB",
+  "events": 50,
+  "hash": "2582f2254d6d9b94"
+ }
+]
