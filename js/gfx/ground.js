@@ -71,7 +71,22 @@ export function terrainMesh(low) {
       float wn = vnoise(P * 0.21) * 0.5 + vnoise(P * 0.9) * 0.25; c = mix(c, sand, smoothstep(0.25 + wn * 0.4, 0.75 + wn * 0.2, vWet) * 0.85); c *= 1.0 - smoothstep(0.8, 1.0, vWet) * 0.25;
       // The dam's clay floor and pushed-up bank.
       float dd = length(P - vec2(${DAM[0]}.0, ${DAM[1]}.0)) + (vnoise(P * 0.4) - 0.5) * 2.0;
-      c = mix(c, vec3(0.6, 0.45, 0.32) * (0.85 + 0.25 * vnoise(P * 1.3)), (1.0 - smoothstep(10.0, 16.5, dd)) * 0.85);
+      float damK = 1.0 - smoothstep(10.0, 16.5, dd);
+      c = mix(c, vec3(0.6, 0.45, 0.32) * (0.85 + 0.25 * vnoise(P * 1.3)), damK * 0.85);
+      // Photo grain over the season's colours (js/gfx/phototex.js). Red dirt everywhere the ground is bare, most on
+      // the roads and the yard; gibber on the stony rises and out in the edge country; cracked clay in the dry
+      // creek bed, the dam floor and the claypans, until rain closes the cracks; banded ironstone on steep faces.
+      float A2 = aridAt(P), bareD = max(max(m, ym * 0.9), smoothstep(0.35, 0.9, A2) * 0.6);
+      c = lay(c, photo2(tDirt, P, 7.0, 53.0), DIRT_L, 0.35 + 0.55 * bareD, 0.12 + 0.5 * max(m, ym * 0.8));
+      float gk = smoothstep(0.42, 0.78, outbackAt(P) * 0.85 + (fbm3(P * 0.012 + 5.0) - 0.5) * 0.9 + slope * 2.5) * (1.0 - m) * (1.0 - ym);
+      c = mix(c, lay(c, photo2(tGibber, P, 4.3, 31.0), GIBBER_L, 0.9, 0.55), gk);
+      float claypan = smoothstep(0.7, 0.78, vnoise(P * 0.007 + 2.0)) * smoothstep(0.45, 0.8, A2) * (1.0 - m);
+      float ck = clamp(smoothstep(0.3, 0.8, vWet) * uCreekDry + damK * 0.9 + claypan * 0.8, 0.0, 1.0) * (1.0 - uWetG * 0.7);
+      c = mix(c, lay(c, texture2D(tClay, P / 6.0).rgb, CLAY_L, 0.95, 0.5), ck);
+      float ik = smoothstep(0.1, 0.26, slope) * (1.0 - smoothstep(0.5, 0.9, vWet));
+      c = mix(c, lay(c, texture2D(tIron, vec2(P.x + P.y, vWP.y * 3.0 + P.y * 0.3) / 14.0).rgb, IRON_L, 0.9, 0.7), ik);
+      // After rain: water lying in the wheel ruts and the low spots.
+      c = mix(c, mix(c * 0.4, uSkyRef, 0.5), clamp(puddleAt(P, slope) + rut * m * uWetG * 0.6, 0.0, 1.0) * 0.85 * (1.0 - smoothstep(0.5, 0.9, vWet)));
       // Burnt country: black ash and charcoal, orange scorched earth where it burnt hottest, then a green flush of
       // regrowth coming through as the months pass. The trail itself stays bare dirt.
       if (uScar > 0.001) {
@@ -106,6 +121,11 @@ export function paddockMaterial(map, uni) {
       // Scalds: country in poor condition shows as pale, bare patches and cattle pads.
       float sc = smoothstep(0.52, 0.72, fbm(P * 0.021 + 3.1)) * uScald;
       b = mix(b, vec3(0.74, 0.58, 0.43) * (0.9 + 0.2 * n2), sc * 0.75);
+      // Photo grain: red dirt between the tussocks, cracked clay on the scalds, puddles after rain.
+      b = lay(b, photo2(tDirt, P, 7.0, 53.0), DIRT_L, 0.5 - uPast, 0.1);
+      b = mix(b, lay(b, texture2D(tClay, P / 6.0).rgb, CLAY_L, 0.95, 0.45), sc * 0.85 * (1.0 - uWetG * 0.7));
+      b = mix(b, b * vec3(0.7, 0.62, 0.6), uWetG * 0.4 * (1.0 - uPast * 2.2));
+      b = mix(b, mix(b * 0.4, uSkyRef, 0.5), puddleAt(P, 0.0) * 0.6);
       // Burnt country: black ash with grey-white drifts, greening slowly from the edges.
       float bu = uBurn * smoothstep(0.18, 0.46, fbm(P * 0.017 + 7.0) + 0.25 * uBurn);
       b = mix(b, mix(vec3(0.075, 0.068, 0.06), vec3(0.26, 0.245, 0.225), smoothstep(0.55, 0.95, fbm(P * 0.09 + 2.0))), bu);
@@ -256,7 +276,9 @@ export function groundCover(low, scene) {
     tus.push([x, z, 0.8 + r() * 0.9, 0.8 + r() * 0.5, 0, 0.75 + r() * 0.45]);
   }
   const tg = [tussockGeo(1, 14, 1, 0.5), tussockGeo(2, 10, 1.3, 0.35), tussockGeo(3, 18, 0.7, 0.7)];
-  [0, 1, 2].forEach(k => { place(tg[k], grassMat, tus.filter((_, i) => i % 3 === k)).userData.scar = 'grass'; });
+  [0, 1].forEach(k => { place(tg[k], grassMat, tus.filter((_, i) => i % 3 === k)).userData.scar = 'grass'; });
+  // The third set stands as photo cards (js/gfx/photos.js); model() builds them the old way if the photo never arrives.
+  out.tuft = { list: tus.filter((_, i) => i % 3 === 2), model: () => { place(tg[2], grassMat, out.tuft.list).userData.scar = 'grass'; } };
   // Reeds along the creek.
   const reeds = [];
   for (let i = 0; i < CREEK.length - 1; i++) { const [ax, az] = CREEK[i], [bx, bz] = CREEK[i + 1], L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L; for (let k = 0; k < L / (low ? 2.6 : 1.1); k++) { const t = r(), side = r() < 0.5 ? -1 : 1, off = 4.5 + r() * 4; const x = lerp(ax, bx, t) + nx * off * side, z = lerp(az, bz, t) + nz * off * side; if (Math.abs(x) > 600 || Math.abs(z) > 500 || nearRoad(x, z, 6)) continue; reeds.push([x, z, 1 + r() * 0.8, 1.6 + r() * 0.8, 0, 0.7 + r() * 0.4]); } }

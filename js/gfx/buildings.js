@@ -87,7 +87,7 @@ export const BuildingMethods = {
     T.board.repeat.set(1 / 3.2, 1 / 3.2); T.grey.repeat.set(1 / 1.2, 1 / 4.8); T.brown.repeat.set(1 / 1.2, 1 / 4.8); T.post.repeat.set(1, 1 / 3);
     T.brick.repeat.set(1 / 1.2, 1 / 1.2);
     // Corrugated iron. The ridges fade out with distance so they don't shimmer into moiré.
-    const iron = (color, w, horiz = false, o = {}) => { const m = new THREE.MeshStandardMaterial({ color, map: w, normalMap: horiz ? T.corrH : T.corr, normalScale: new V2(0.9, 0.9), roughness: 0.58, metalness: 0.3, side: THREE.DoubleSide, ...o }); m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - smoothstep(0.03, 0.09, length(fwidth(vNormalMapUv))));')); }; m.customProgramCacheKey = () => 'iron'; return m; };
+    const iron = (color, w, horiz = false, o = {}) => { const m = new THREE.MeshStandardMaterial({ color, map: w, normalMap: horiz ? T.corrH : T.corr, normalScale: new V2(0.9, 0.9), roughness: 0.58, metalness: 0.3, side: THREE.DoubleSide, ...o }); const gain = m.userData.gain = { value: 1 }; m.onBeforeCompile = sh => { sh.uniforms.uGain = gain; sh.fragmentShader = 'uniform float uGain;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= uGain;').replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale * (1.0 - smoothstep(0.03, 0.09, length(fwidth(vNormalMapUv))));')); }; m.customProgramCacheKey = () => 'iron'; return m; };
     this.M = {
       roof: iron('#9da6a4', T.wA), roofRust: iron('#8d4a32', T.wB, false, { metalness: 0.3, roughness: 0.72 }), zinc: iron('#c3c7c3', T.wA), zincOld: iron('#a8a59a', T.wB, false, { metalness: 0.35, roughness: 0.66 }),
       tank: iron('#b9bfbd', T.wA, true, { side: THREE.FrontSide }), silo: iron('#d0d5d4', T.wC, true, { side: THREE.FrontSide, metalness: 0.7, roughness: 0.34 }),
@@ -97,6 +97,7 @@ export const BuildingMethods = {
       concrete: new THREE.MeshStandardMaterial({ color: '#b3ab9d', roughness: 0.95, map: T.wC }), glass: new THREE.MeshStandardMaterial({ color: 0x1d2224, emissive: 0xffb15e, emissiveIntensity: 0, roughness: 0.08, metalness: 0.3 }), vglass: new THREE.MeshStandardMaterial({ color: 0x23292c, roughness: 0.06, metalness: 0.5 }),
       steel: new THREE.MeshStandardMaterial({ color: '#8c918f', roughness: 0.45, metalness: 0.75 }), dark: new THREE.MeshStandardMaterial({ color: '#2b2826', roughness: 0.6 }),
       rubber: new THREE.MeshStandardMaterial({ color: '#1e1c1b', roughness: 0.85 }), rust: new THREE.MeshStandardMaterial({ color: '#7a4a2e', map: T.wB, roughness: 0.85, metalness: 0.2 }),
+      drum: new THREE.MeshStandardMaterial({ color: '#7a2f24', map: T.wB, roughness: 0.6, metalness: 0.4 }),
     };
     this.roofMat = this.M.roof; this.wallMat = this.M.wall; this.windowMat = this.M.glass;
   },
@@ -252,7 +253,7 @@ export const BuildingMethods = {
   drums(parent, spots) {
     const cols = ['#7a2f24', '#2f4f78', '#b08a2a', '#3c5a3a'], r = rng(spots.length * 7);
     for (const [x, z] of spots) {
-      const m = new THREE.MeshStandardMaterial({ color: cols[Math.floor(r() * 4)], map: this.T.wB, roughness: 0.6, metalness: 0.4 });
+      const m = this.M.drum; // one rusted drum for all of them (js/gfx/photos.js)
       this.part(mCyl(0.3, 0.3, 0.88, 14), m, x, 0.44, z, parent);
       for (const y of [0.3, 0.6]) this.part(new THREE.TorusGeometry(0.305, 0.02, 4, 16), m, x, y, z, parent, { rx: Math.PI / 2, cast: false });
     }

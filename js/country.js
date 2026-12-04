@@ -52,7 +52,40 @@ export function seasonLook(S, m) {
   const dryness = clamp(HAZE[m] * (0.7 + 0.5 * clamp(1.3 - yr)) + clamp(0.8 - yr) * 0.5, 0, 0.8);
   const cloud = clamp(Math.max(last / 150, [9, 10, 11].includes(m) ? 0.45 : 0, wetNow ? 0.3 : 0.05));
   const arid = aridityOf(S, m), wx = weatherOf(S, m, arid);
-  return { green, dryness, cloud, arid, wx, yearRain: yr, lastRain: last, season: SEASON[m] };
+  return { green, dryness, cloud, arid, wx, phase: phaseOf(S, m, wx), yearRain: yr, lastRain: last, season: SEASON[m] };
+}
+
+// The Top End's year as the sky and the ground show it, each 0 to 1, from the month and the rain record:
+//   towers   cumulus standing up on the horizon: the build-up (October to December) and through the wet
+//   humid    milky, heavy air: the build-up most of all
+//   shafts   rain curtains under the storm cells: only when rain is actually being recorded
+//   wetGround dark soil, puddles and wheel ruts full of water: last month's gauge, with a little of the month before
+//   flood    the creek out of its banks: a very big month
+//   burn     smoke on the horizon from early-dry burning (April to July), more after a wet that grew a lot of grass,
+//            and whenever one of the station's own paddocks has just been burnt
+//   gold     hayed-off grass at its most golden (May to July) before it weathers grey-brown late in the dry
+// In a normal year: January (towers, shafts, wet ground), April (smoke starts, gold coming), July (gold, clear
+// air), September (grey-brown, haze), November (towers and humidity with dry ground). A failed wet shows as
+// towers without shafts or puddles; a big one floods.
+const TOWERS = [0.6, 0.55, 0.42, 0.14, 0, 0, 0, 0, 0.08, 0.5, 0.9, 0.78];
+const HUMID = [0.55, 0.55, 0.4, 0.1, 0, 0, 0, 0, 0.08, 0.45, 0.85, 0.7];
+const BURN = [0, 0, 0, 0.45, 0.9, 0.7, 0.38, 0.15, 0.08, 0, 0, 0];
+const GOLD = [0, 0, 0.1, 0.45, 0.85, 1, 0.9, 0.55, 0.25, 0.1, 0, 0];
+export function phaseOf(S, m, wx = null) {
+  const rain = (S.climate && S.climate.rain) || [], pm = (m + 11) % 12, n = rain.length;
+  const last = n ? rain[n - 1] : RAIN_MEAN[pm], prev = n > 1 ? rain[n - 2] : RAIN_MEAN[(m + 10) % 12];
+  const yr = yearRain(S, m), wetNow = [10, 11, 0, 1, 2, 3].includes(m), rr = last / Math.max(25, RAIN_MEAN[pm]);
+  const storm = wx ? wx.storm || 0 : 0;
+  const towers = clamp(TOWERS[m] * (wetNow && m !== 10 ? 0.55 + 0.5 * Math.min(1.5, rr) : 1) + storm * 0.25);
+  const humid = clamp(HUMID[m] * (0.7 + 0.3 * Math.min(1.4, rr)));
+  const shafts = clamp(last > 35 && (wetNow || m === 9) ? (last - 35) / 140 + storm * 0.3 : storm * 0.35);
+  const wetGround = clamp(last > 14 ? last / 115 + prev / 420 - 0.08 : 0);
+  const flood = clamp((last - 120) / 130);
+  const fresh = (S.paddocks || []).some(p => (p.owned || p.leased) && S.t - (p.burnT ?? -99) <= 1 && S.t - (p.burnT ?? -99) >= 0);
+  const burn = clamp(Math.max(BURN[m] * (0.55 + 0.45 * Math.min(1.3, yr)), fresh ? 0.75 : 0) * (wx && wx.dust ? 0.4 : 1));
+  const gold = clamp(GOLD[m] * (0.6 + 0.4 * Math.min(1.2, yr)));
+  const key = ['wet', 'wet', 'wet', 'earlydry', 'earlydry', 'dry', 'dry', 'dry', 'latedry', 'buildup', 'buildup', 'wet'][m];
+  return { key, towers, humid, shafts, wetGround, flood, burn, gold, rain: last };
 }
 
 // Tell the page (paintings, music) where the country stands.

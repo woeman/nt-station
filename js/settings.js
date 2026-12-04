@@ -36,6 +36,6 @@ export function settingsHtml({ quality, soundOn }) {
     <div class="set-row"><div class="k"><b>Sound captions</b><span>Writes important sounds on screen: thunder, rain, dogs, visitors, birds. Works with the sound on, even at zero volume.</span></div>${seg('captions', [[false, 'Off'], [true, 'On']])}</div>
     <h3>Sound</h3>
     <div class="set-row"><div class="k"><b>Sound</b><span>Wind in the gums, birds, rain on the iron.</span></div><div class="seg"><button data-set="sound" data-v="on" aria-pressed="${soundOn}">On</button><button data-set="sound" data-v="off" aria-pressed="${!soundOn}">Off</button></div></div>
-    ${vol('master', 'Master volume', 'Everything at once')}${vol('music', 'Music', 'Sparse scored cues. Set to zero for no music')}${vol('ambience', 'Ambience', 'Wind, birds, cattle, rain, nights')}${vol('effects', 'Effects', 'Machinery, gates, thunder')}${vol('ui', 'Interface', 'Paper, clicks and stamps')}
+    ${vol('master', 'Master volume', 'Everything at once')}${vol('music', 'Radio volume', 'The radio on screen has the same dial, and its own off switch')}${vol('ambience', 'Ambience', 'Wind, birds, cattle, rain, nights')}${vol('effects', 'Effects', 'Machinery, gates, thunder')}${vol('ui', 'Interface', 'Paper, clicks and stamps')}
     <div class="btns" style="margin-top:18px"><button class="btn primary" data-set="close">Done</button></div>`;
 }

@@ -1,7 +1,10 @@
 {
- "generated": "2026-11-29T15:34:35.985Z",
+ "generated": "2026-12-04T15:28:04.062Z",
  "probe": true,
  "files": [
+  "audio/ambience/city-rain.mp3",
+  "audio/ambience/fire.mp3",
+  "audio/ambience/rain-glass.mp3",
   "audio/music/empty-country.mp3",
   "audio/music/first-rain.mp3",
   "audio/music/long-paddock.mp3",
@@ -18,6 +21,19 @@
   "characters/priya.webp",
   "characters/tom.webp",
   "environments/boundary-fence.webp",
-  "environments/verandah.webp"
+  "environments/verandah.webp",
+  "textures/banded-ironstone.webp",
+  "textures/cracked-clay.webp",
+  "textures/dry-grass-tuft.webp",
+  "textures/galv-corrugated.webp",
+  "textures/gibber-gravel.webp",
+  "textures/grey-timber.webp",
+  "textures/gum-bark-pale.webp",
+  "textures/red-corrugated.webp",
+  "textures/red-dirt.webp",
+  "textures/riveted-steel.webp",
+  "textures/rusted-drum.webp",
+  "textures/spinifex.webp",
+  "textures/weathered-post.webp"
  ]
 }

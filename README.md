@@ -13,6 +13,8 @@ It began as a copy of Kurrajong Downs, a sheep and wheat farm game set in New So
 
 Your game saves itself in the browser you play in, in up to three slots.
 
+The banner under the station's name is the goal: grow the station, keep the herd alive through the dry and keep the bank onside. Its bar is the bank's rating so far (the same sum the final appraisal uses). The chip beside the date gives the season, the sky and last month's rain. The radio in the corner is the only music: "Top End Country" when the station stands alone, the hub's radio when OzBot frames it.
+
 Press **How to Play** on the title screen (or **H** in the game) for the basics and every key. **Settings** has text size, a colour-blind safe palette, on-screen captions for important sounds, higher contrast and Reduce motion. The whole game can be played from the keyboard.
 
 ## Run the development version
@@ -42,6 +44,8 @@ npm run scan         # lists artwork in assets/ and warns about misnamed files
 |---|---|
 | `index.html`, `css/`, `js/` | The game. `js/sim.js`, `events.js`, `insure.js` and `data.js` are the economy and simulation; the rest is presentation. |
 | `js/world.js`, `js/gfx/` | The 3D station, generated in code: paddocks, cattle, bores, yards, homestead, airstrip, weather. |
+| `js/oz-ui.js`, `js/oz-station.js` | The look, radio and goal banner shared with the rest of OzBot (`oz-ui.js` is a copy of the hub's `hub/theme/oz-ui.js`; do not edit it here), and the station's use of them: its goal, its season chip, its one radio station and the weather under it. |
+| `js/gfx/phototex.js`, `js/gfx/photos.js`, `assets/textures/` | Photo textures on the 3D station: ground, iron, steel, timber, drums, bark and plant cut-outs. |
 | `js/country.js` | How the country looks this month, read from the rain record (monsoon climate: the last twelve months of rain against a normal year). |
 | `js/linked/` | Add-on that links the station to the OzBot hub: economy in, monthly report out, and the page bridge used with `?linked=1`. |
 | `tests/` | Tests for the simulation, saves and the hub link. |

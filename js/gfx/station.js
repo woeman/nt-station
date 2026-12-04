@@ -7,6 +7,7 @@
 // Each piece is one merged geometry with colours on its vertices, so a whole set of yards is a single draw.
 // Presentation only: it reads the game state in syncStation() and the month's report in playJobs(), and never
 // writes to either.
+import { STEEL_L } from './phototex.js';
 import * as THREE from 'three';
 import { PAD_GEO, PAD_LAND, ROAD, TURKEY_NEST, AIRSTRIP, WATER_SPOTS, waterAt, heightAt, bilin, lerp } from './layout.js';
 import { rng, patch } from './shaderlib.js';
@@ -147,7 +148,11 @@ function roadX(z) { for (let i = 0; i < ROAD.length - 1; i++) { const [ax, az] =
 export const StationMethods = {
   buildStation() {
     const G = this.groups = this.groups || {}, own = name => { const g = new THREE.Group(); g.visible = false; g.userData.noBake = true; this.scene.add(g); G[name] = g; return g; };
-    const kitMat = this.kitMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.28, flatShading: true });
+    const kitMat = this.kitMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.28, flatShading: true }), {
+      key: 'kit', vHead: 'varying vec3 vWP;', vEnd: 'vWP = transformed;', fHead: 'varying vec3 vWP; uniform sampler2D tSteel;',
+      // Riveted, rust-streaked plate over the station's steel (js/gfx/phototex.js): the grain, and a little of the rust.
+      fColor: 'vec3 st = texture2D(tSteel, vec2(vWP.x + vWP.z, vWP.y) / 2.6).rgb; float sl = clamp(dot(st, vec3(0.3, 0.59, 0.11)) / ' + STEEL_L + ', 0.45, 1.7); diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, sl, 0.7), st * (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / ' + STEEL_L + '), 0.22);',
+    });
     const put = (geo, x, z, ry = 0, parent = this.scene, y = heightAt(x, z), s = 1) => { const m = new THREE.Mesh(geo, kitMat); m.position.set(x, y, z); m.rotation.y = ry; m.scale.setScalar(s); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
     const padMat = new THREE.MeshStandardMaterial({ color: '#8f6a50', roughness: 1, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     const padGeo = new THREE.CircleGeometry(12, 20); padGeo.rotateX(-Math.PI / 2);
@@ -222,7 +227,9 @@ export const StationMethods = {
     const spin = [];
     scatter('desert', low ? 260 : 620, (x, z) => spin.push([x, z, 1.0 + r() * 1.3, 0.42 + r() * 0.22, r() < 0.3 ? '#c9bd7a' : '#b3ad6e']));
     scatter('jumpup', low ? 30 : 70, (x, z) => spin.push([x, z, 0.8 + r() * 0.8, 0.45, '#b9b074']));
-    place(shrubGeo(41, '#d9cf96', '#f3ecc0'), hummockMat, spin, !low);
+    // (These modelled hummocks, about 900 triangles each and shadowed, step aside for photo cards once the spinifex
+    // picture has loaded: js/gfx/photos.js.)
+    this.spinModel = place(shrubGeo(41, '#d9cf96', '#f3ecc0'), hummockMat, spin, !low) || null;
     // Bluebush and lignum on the channels of Coolibah Creek.
     const blue = [];
     scatter('coolibah', low ? 60 : 150, (x, z) => blue.push([x, z, 0.8 + r() * 0.9, 0.7 + r() * 0.3, r() < 0.5 ? '#7f8f7a' : '#6a7d66']));

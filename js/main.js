@@ -22,6 +22,8 @@ import * as Keys from './a11y.js';
 import * as HowTo from './howto.js';
 import * as Life from './portrait-life.js';
 import './portraits.js';
+import { OzUI } from './oz-ui.js'; // the look, the radio and the goal banner every OzBot game shares
+import { GOAL, goalState, ambienceFor, stationRadio } from './oz-station.js';
 import * as Link from './linked/bridge.js'; // does nothing unless the OzBot hub opened this page with ?linked=1
 
 const { sheet, almanacHtml, newEnterpriseHtml, resetHtml, slotsHtml, pickSlotHtml, damagedHtml } = Title;
@@ -37,10 +39,11 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* storage unavailable */ } },
 };
 applySettings();
+OzUI.theme();
 
 const q = store.get(QKEY);
 const low = q ? q === 'low' : (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 600);
-try { await Promise.race([Promise.all(['400 40px "Libre Caslon Display"', '400 16px "Source Serif 4"', '400 15px "Archivo"', '800 40px "Big Shoulders Stencil Display"', '800 40px "Big Shoulders Stencil"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]); } catch { /* fonts fall back */ }
+try { await Promise.race([Promise.all(['700 32px "Cinzel"', '400 16px "Alegreya Sans"', '700 16px "Alegreya Sans"', '800 40px "Big Shoulders Stencil Display"', '800 40px "Big Shoulders Stencil"'].map(f => document.fonts.load(f))), new Promise(r => setTimeout(r, 2500))]); } catch { /* fonts fall back */ }
 loadStep(0.45, 'Building the station');
 
 let world;
@@ -79,6 +82,7 @@ function applySeason(g, now = false) {
   const m = g.moy(), L = seasonLook(g.S, m), wx = window.__kdWeather = L.wx;
   world.setAridity(L.arid);
   world.setWeather(wx, now);
+  world.setPhase?.(L.phase, now);
   world.setSeason(SEASON[m], L.green, L.dryness, L.cloud, m);
   world.sync(g);
   sound.setScene({ month: m, dry: L.dryness, arid: L.arid, drought: g.S.mods.drought > g.S.t, wind: Math.max(wx.wind, L.lastRain > 150 ? 0.9 : 0.4 + L.dryness * 0.4), dust: wx.dust, storm: wx.storm, heat: wx.heat });
@@ -126,6 +130,31 @@ const hooks = {
   },
 };
 const ui = new UI(game, world, hooks);
+// The goal banner (js/oz-ui.js): always on screen, scored the way the bank will score the station at the end.
+// Click it to fold the detail away; the choice is remembered. It follows every refresh of the interface.
+const GKEY = 'bullwaddy-goal';
+const goal = OzUI.goal($('#ozGoal'), GOAL);
+goal.el.classList.toggle('is-collapsed', store.get(GKEY) ? store.get(GKEY) === 'closed' : innerHeight < 860);
+goal.el.addEventListener('click', () => store.set(GKEY, goal.el.classList.contains('is-collapsed') ? 'closed' : 'open'));
+goal.el.tabIndex = 0; goal.el.setAttribute('aria-label', 'Your goal. Press Enter to show or hide the detail.');
+goal.el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); goal.el.click(); } });
+function syncGoal() {
+  try { const G = goalState(game); goal.set({ why: G.why, kicker: game.linked ? 'Your goal · Bullwaddy in the national economy' : GOAL.kicker }); goal.update(G); goal.el.dataset.status = G.status; window.__goal = G; }
+  catch (e) { console.warn('goal', e); }
+}
+{ const refresh = ui.refresh.bind(ui); ui.refresh = (...a) => { const r = refresh(...a); syncGoal(); return r; }; }
+// The radio. Standing alone it plays this game's own station; framed by the hub it is the hub's radio.
+let radioMode = 'own';
+stationRadio(OzUI, $('#ozRadio'), { Art, linked: Link.on }).then(r => { radioMode = r.mode; document.body.dataset.radio = r.mode; if (r.mode === 'own' && !wantSound()) sound.music.restQuietly(); }).catch(e => console.warn('radio', e));
+// Weather under the radio: storm rain in a wet-season storm, steady rain when it only rains, fire when a paddock burns.
+let ambNow = '';
+addEventListener('pagehide', () => { try { OzUI.radio.ambience(null, 0); } catch { /* no radio */ } }); // the hub's radio outlives this page
+setInterval(() => {
+  const quiet = titleOpen || !wantSound() || radioMode === 'silent';
+  const a = quiet ? { kind: null, level: 0 } : ambienceFor({ fire: world.atmos?.fire || 0, storm: world.wxA?.storm || 0, rain: Math.max(world.rain || 0, world.restRain || 0), monthStorm: !!world.monthStorm });
+  const key = a.kind + ':' + Math.round(a.level * 8);
+  if (key !== ambNow) { ambNow = key; try { OzUI.radio.ambience(a.kind, a.level); } catch { /* no radio */ } }
+}, 500);
 try { Life.install?.(); } catch (e) { console.warn('portraits', e); }
 ui.sound = sound;
 // The coach and the guide belong to the interface. If either can't start, the game still plays without it.
@@ -180,7 +209,7 @@ function setGameUI(show) {
 }
 function savedSummary() { const c = Saves.current(); return c ? Saves.read(c).sum : null; }
 function showTitle() {
-  save(); titleOpen = true; slot = null; hideNote(true); ui.closeDrawer(); setGameUI(false); observer.exit(); ui.encClose?.(true);
+  save(); titleOpen = true; document.body.classList.add('title-open'); slot = null; hideNote(true); ui.closeDrawer(); setGameUI(false); observer.exit(); ui.encClose?.(true);
   game = Game.create(20270301, STATION_NAME); ui.setGame(game);
   const sum = savedSummary(); refreshTitleMenu();
   $('#tName').textContent = STATION_NAME; world.setSign(STATION_NAME);
@@ -300,7 +329,7 @@ function start(g, fresh, n) {
   if (wantSound()) sound.start();
   try { Narr.ensure?.(g.S); } catch (e) { console.warn('narrative', e); }
   sound.music.stopTitle();
-  game = g; titleOpen = false; slot = n; if (n) Saves.setLast(n); world.orbit = false; world.hold = false; world.setTime(16.2);
+  game = g; titleOpen = false; document.body.classList.remove('title-open'); slot = n; if (n) Saves.setLast(n); world.orbit = false; world.hold = false; world.setTime(16.2);
   syncSoundPill();
   $('#title').classList.add('hidden'); setGameUI(true);
   ui.setGame(game); applySeason(game, true);
@@ -393,4 +422,4 @@ if (Link.on) { loadStep(0.95, 'Fetching your station from the map'); start(await
 loadStep(1);
 { const el = $('#loading'); el.classList.add('done'); setTimeout(() => el.remove(), 600); }
 dispatchEvent(new Event('kd:loaded'));
-window.__game = () => game; window.__ui = ui; window.__world = world; window.__observer = observer;
+window.__game = () => game; window.__applySeason = now => applySeason(game, now); window.__ui = ui; window.__world = world; window.__observer = observer;

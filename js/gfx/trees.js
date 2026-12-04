@@ -1,4 +1,5 @@
 // Procedural eucalypts: branching limbs with mottled bark, and clumped, drooping leaf cards.
+import { BARK_L } from './phototex.js';
 import * as THREE from 'three';
 import { rng, patch } from './shaderlib.js';
 
@@ -127,7 +128,7 @@ export function shrubGeometry(seed, n = 16, size = 1.3, h = 1.6) {
 export function treeMaterials(atlas) {
   const wood = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), {
     key: 'gumwood', vHead: 'varying vec3 vWP;', vEnd: `vec4 wPos4 = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nwPos4 = instanceMatrix * wPos4;\n#endif\nvWP = (modelMatrix * wPos4).xyz;`,
-    fHead: 'varying vec3 vWP; uniform float uCloud, uTime;', fColor: 'float bk = vnoise(vec2(vWP.x * 3.0 + vWP.z * 3.0, vWP.y * 0.9)); diffuseColor.rgb *= 0.86 + 0.22 * bk; float cs = fbm3(vWP.xz * 0.0016 + uTime * vec2(0.0045, 0.0018)); diffuseColor.rgb *= 1.0 - uCloud * 0.36 * smoothstep(0.42, 0.68, cs);',
+    fHead: 'varying vec3 vWP; uniform float uCloud, uTime; uniform sampler2D tBark;', fColor: 'float bk = vnoise(vec2(vWP.x * 3.0 + vWP.z * 3.0, vWP.y * 0.9)); diffuseColor.rgb *= 0.86 + 0.22 * bk; vec3 bt = texture2D(tBark, vec2((vWP.x + vWP.z) * 0.45, vWP.y * 0.3)).rgb; float bl = dot(bt, vec3(0.3, 0.59, 0.11)) / ' + BARK_L + '; diffuseColor.rgb = mix(diffuseColor.rgb * clamp(bl, 0.4, 1.7), bt * (dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / ' + BARK_L + '), 0.3); float cs = fbm3(vWP.xz * 0.0016 + uTime * vec2(0.0045, 0.0018)); diffuseColor.rgb *= 1.0 - uCloud * 0.36 * smoothstep(0.42, 0.68, cs);',
   });
   const sway = `
     vec4 ip = vec4(0.0, 0.0, 0.0, 1.0);
