@@ -1,6 +1,7 @@
 // Shared GLSL: value noise, fbm, the farm's ground colouring and drifting cloud shadows.
 import * as THREE from 'three';
 import { OUTBACK_GLSL } from './layout.js';
+import { PHOTO, PHOTO_GLSL } from './phototex.js';
 
 export const NOISE = `
 float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -10,7 +11,10 @@ float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a *
 float fbm3(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++){ v += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 17.1; a *= 0.5; } return v; }
 `;
 export const GROUND = `
-uniform vec3 uDry, uLush, uSoil, uRed, uSalt, uSand; uniform float uGreen, uCloud, uTime, uWet, uArid;
+uniform vec3 uDry, uLush, uSoil, uRed, uSalt, uSand, uSkyRef; uniform float uGreen, uCloud, uTime, uWet, uArid, uWetG, uCreekDry;
+${PHOTO_GLSL}
+// Standing water after rain: puddles in the low spots, showing the sky.
+float puddleAt(vec2 p, float slope) { return smoothstep(0.69, 0.75, vnoise(p * 0.11) * 0.6 + vnoise(p * 0.47) * 0.4) * uWetG * (1.0 - smoothstep(0.02, 0.07, slope)); }
 ${OUTBACK_GLSL}
 // How far the country has turned towards the outback here: the whole farm in a dry run, the north always more so.
 float aridAt(vec2 p) { float ob = outbackAt(p); return clamp(uArid * 0.62 + ob * (0.45 + 0.55 * uArid) + (fbm3(p * 0.0045 + 4.0) - 0.5) * 0.3, 0.0, 1.0); }
@@ -32,6 +36,8 @@ vec3 groundColour(vec2 p, float slope) {
   c = mix(c, uSoil * 0.86, smoothstep(0.05, 0.2, slope) * 0.6);
   float A = aridAt(p);
   c = mix(c, aridGround(p, mid, fine), smoothstep(0.3, 0.95, A + (mid - 0.5) * 0.25) * (1.0 - g * 0.5));
+  // Rain-dark ground: wet soil is deeper and redder than dry, most where it is bare.
+  c = mix(c, c * vec3(0.7, 0.62, 0.6), uWetG * 0.5 * (1.0 - g * 0.55));
   return c * (0.84 + 0.26 * fine + 0.1 * (speck - 0.5));
 }
 float cloudShade(vec2 p) { float cs = fbm3(p * 0.0016 + uTime * vec2(0.0045, 0.0018)); return (1.0 - uCloud * 0.36 * smoothstep(0.42, 0.68, cs)) * (1.0 - uWet * 0.24); }
@@ -48,6 +54,7 @@ wPos4 = modelMatrix * wPos4; vWP = wPos4.xyz;`;
 export const WU = {
   uTime: { value: 0 }, uWind: { value: 1 }, uScar: { value: 0 }, uRegrow: { value: 0 }, uCloud: { value: 0.3 }, uGreen: { value: 0.4 },
   uDry: { value: new THREE.Color('#bda46c') }, uLush: { value: new THREE.Color('#7f9450') }, uSoil: { value: new THREE.Color('#8b6143') }, uFlower: { value: 0 }, uFrost: { value: 0 }, uWet: { value: 0 },
+  uWetG: { value: 0 }, uCreekDry: { value: 1 }, uSkyRef: { value: new THREE.Color('#9fb0bd') }, ...PHOTO,
   uArid: { value: 0.5 }, uRed: { value: new THREE.Color('#a2593b') }, uSalt: { value: new THREE.Color('#8e9886') }, uSand: { value: new THREE.Color('#c79b6b') },
 };
 

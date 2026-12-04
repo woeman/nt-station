@@ -64,7 +64,7 @@ export const AtmosMethods = {
     // A paddock that burnt last month still smokes a little. Coolibah Creek goes under after a very big month of rain.
     const smoking = S.paddocks.find(p => (p.owned || p.leased) && t - (p.fireT ?? -99) === 1 && this.pads[p.id]);
     if (smoking && !this.anim) { const c = this.pads[smoking.id].center; this.fireAt.set(c.x - 30, c.y + 4, c.z); }
-    this.state = { drought: S.mods.drought > t, burntFresh: !!smoking, flood: wet && last > 190 ? Math.min(1, 0.45 + (last - 190) / 160) : 0, dam: S.climate.dam, month: m, summer: [9, 10, 11, 0].includes(m), steam: wet && last > 60 };
+    this.state = { drought: S.mods.drought > t, burntFresh: !!smoking, flood: wet && last > 150 ? Math.min(1, 0.35 + (last - 150) / 180) : 0, dam: S.climate.dam, month: m, summer: [9, 10, 11, 0].includes(m), steam: wet && last > 60 };
   },
   updateAtmos(dt, T) {
     const A = this.atmos, st = this.state || {}, sc = A.scene, h = ((this.tod % 24) + 24) % 24, day = smooth(6, 8, h) * (1 - smooth(18, 20, h));

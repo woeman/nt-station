@@ -991,3 +991,117 @@ select[data-in] { width: 100%; min-height: 40px; padding: 6px 8px; font: 0.9rem 
 body.observing #navPad, body.walking #navPad { opacity: 0 !important; pointer-events: none !important; }
 #navPad .oz-nav-help { left: auto; right: 0; }
 @media (pointer: coarse) { #navPad.oz-nav { display: none; } }
+
+/* ==========================================================================
+   OZBOT SHARED LOOK (js/oz-ui.js): art deco eucalypt teal, deco gold, ochre, parchment and ink, in Cinzel and
+   Alegreya Sans, so the station matches the hub and the other OzBot games. The seven foundation colours above
+   are re-pointed at the shared tokens, so every panel, record and dialog follows without touching its rules.
+   Bullwaddy keeps its Top End accent: ochre and red dust on the rules, the brand and the working buttons.
+   ========================================================================== */
+:root {
+  --c-earth: var(--oz-ochre, #c0623a); --c-wheat: var(--oz-gold, #d6b262); --c-gum: #6f8f79; --c-iron: #7d8a88;
+  --c-storm: #2f4f58; --c-char: var(--oz-ink, #16201f); --c-parch: var(--oz-cream, #f4ead2);
+  --i-bg: rgba(18, 30, 29, 0.9); --i-bg-solid: var(--oz-panel-solid, #14211f); --i-raise: rgba(214, 178, 98, 0.08); --i-raise2: rgba(214, 178, 98, 0.16);
+  --i-line: rgba(214, 178, 98, 0.24); --i-line2: rgba(214, 178, 98, 0.46);
+  --i-ink: var(--oz-cream, #f4ead2); --i-muted: var(--oz-cream-2, #d9ccb0); --i-faint: var(--oz-muted, #a59c88);
+  --p-bg: #efe3c6; --p-bg2: #f4ead2; --p-deep: #e2d2ad; --p-ink: #16201f; --p-ink2: #3d4a45; --p-ink3: #6d6a55;
+  --pos: #8fbf7c; --neg: #e58a66; --water: #7fb3ad;
+  --f-display: var(--oz-font-display, 'Cinzel', Georgia, serif);
+  --f-serif: var(--oz-font, 'Alegreya Sans', system-ui, sans-serif);
+  --f-sans: var(--oz-font, 'Alegreya Sans', system-ui, sans-serif);
+  --wheat-hi: var(--oz-gold-hi, #f0d590); --wheat-ink: #1b160a;
+  --chart-line: #d6b262; --chart-mark: #f4ead2; --chart-grid: rgba(214, 178, 98, 0.14); --chart-axis: rgba(214, 178, 98, 0.34); --chart-text: #d9ccb0; --chart-bg: #14211f;
+  --r: 6px; --r2: 10px; --shadow: 0 10px 30px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --dust: #b4532f; /* Top End red dust */
+}
+html, body { font-size-adjust: none; }
+body { font-family: var(--f-sans); }
+:focus-visible { outline-color: var(--oz-gold-hi, #f0d590); }
+.panel { backdrop-filter: blur(8px) saturate(1.1); -webkit-backdrop-filter: blur(8px) saturate(1.1); }
+
+/* The brand: deco capitals over a red-dust rule. */
+.farm { font: 700 1.75rem/1 var(--f-display); letter-spacing: 0.09em; color: var(--oz-gold-hi, #f0d590); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7); }
+.brand { position: relative; padding-bottom: 2px; }
+.brand::after { content: ''; display: block; width: 190px; height: 3px; margin-top: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--dust), var(--oz-gold, #d6b262) 55%, transparent); }
+.date { margin-top: 8px; align-items: center; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
+.date b { font: 700 1.06rem var(--f-sans); letter-spacing: 0.02em; }
+
+/* Season and weather chip: the month's part of the year, what the sky is doing and last month's gauge. */
+.wx-chip { text-shadow: none; padding: 5px 11px 5px 8px; background: rgba(18, 30, 29, 0.86); border-color: var(--i-line2); gap: 7px; font-size: 0.82rem; white-space: nowrap; }
+.wx-chip i { font-style: normal; font-size: 1rem; line-height: 1; }
+.wx-chip b { font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.74rem; color: var(--oz-gold-hi, #f0d590); }
+.wx-chip span { color: var(--oz-cream, #f4ead2); font-weight: 500; }
+.wx-chip em { font-style: normal; color: var(--oz-cream-2, #d9ccb0); padding-left: 7px; border-left: 1px solid var(--i-line2); font-variant-numeric: tabular-nums; }
+.wx-chip.wx-wet { border-color: rgba(127, 179, 173, 0.75); } .wx-chip.wx-wet b { color: #a6d6cf; }
+.wx-chip.wx-buildup { border-color: rgba(170, 160, 200, 0.7); } .wx-chip.wx-buildup b { color: #cfc6ea; }
+.wx-chip.wx-earlydry b, .wx-chip.wx-dry b { color: var(--oz-gold-hi, #f0d590); }
+.wx-chip.wx-latedry { border-color: rgba(222, 132, 88, 0.75); } .wx-chip.wx-latedry b { color: var(--oz-ochre-hi, #de8458); }
+
+/* The goal banner (OzUI.goal) sits under the brand; the "now" strip and the month's list follow it. */
+#ozGoal { margin-top: 12px; width: 410px; max-width: calc(100vw - 32px); }
+#ozGoal .oz-goal { max-width: none; padding: 10px 16px 10px 12px; gap: 12px; border-color: var(--i-line2); }
+#ozGoal .oz-goal__title { font-size: 0.95rem; line-height: 1.25; margin: 3px 0 7px; text-wrap: balance; }
+#ozGoal .oz-goal__why { font-size: 0.84rem; }
+#ozGoal .oz-goal__label { font-size: 0.8rem; }
+#ozGoal .oz-goal__icon { background: radial-gradient(circle at 35% 30%, var(--oz-gold-hi), var(--dust)); }
+#ozGoal .oz-goal[data-status=bad], #ozGoal .oz-goal[data-status=lost] { border-color: var(--oz-bad, #d9573f); }
+#ozGoal .oz-goal[data-status=bad] .oz-goal__label, #ozGoal .oz-goal[data-status=lost] .oz-goal__label { color: #f0a08c; }
+#ozGoal .oz-goal[data-status=warn] .oz-goal__label { color: var(--oz-warn, #e3b04b); }
+#ozGoal .oz-goal.is-collapsed .oz-goal__title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 5px; }
+#goal { border-color: rgba(192, 98, 58, 0.6); }
+#goal .g-t { font: 700 0.98rem/1.3 var(--f-sans); }
+#goal .g-k.due { background: var(--dust); }
+#todo { max-height: calc(100dvh - 470px); }
+.todo-h b, .gauge .l, .instr-label { color: var(--oz-gold, #d6b262); }
+.gauge .v { font: 700 1.3rem/1.2 var(--f-sans); }
+.gauges { border-top: 2px solid var(--dust); }
+
+/* The radio (OzUI.radio): under the gauges in the game, in the corner of the title screen. */
+#ozRadio { top: calc(84px + var(--safe-t)); right: 16px; z-index: 5; }
+#ozRadio .oz-radio__menu { bottom: auto; top: calc(100% + 6px); z-index: 30; }
+body.title-open #ozRadio { top: auto; bottom: calc(64px + var(--safe-b)); right: clamp(16px, 3vw, 32px); z-index: 31; }
+body.title-open #ozRadio .oz-radio__menu { top: auto; bottom: calc(100% + 6px); }
+body.observing #ozRadio, body.kd-busy #ozRadio { opacity: 0.0; pointer-events: none; }
+#ozRadio:empty { display: none; }
+
+/* Working buttons: gold for the month, ochre edges on the instruments. */
+#advance { background: linear-gradient(180deg, var(--oz-gold-hi, #f0d590), var(--oz-gold, #d6b262)); border-color: var(--oz-gold-hi, #f0d590); border-radius: var(--r2); }
+#advance:hover { background: linear-gradient(180deg, #f7e2a8, var(--oz-gold-hi, #f0d590)); }
+#advance .v { font: 700 1.5rem/1.05 var(--f-display); letter-spacing: 0.04em; }
+#dock { border-bottom: 2px solid var(--dust); }
+#dock button[aria-pressed=true] { color: var(--oz-gold-hi, #f0d590); }
+#dock button[aria-pressed=true]::after { background: var(--oz-gold, #d6b262); }
+#observeBtn, #ticker .src { color: var(--oz-gold, #d6b262); }
+.btn { border-radius: var(--r); font-weight: 700; }
+.btn.primary { background: linear-gradient(var(--oz-teal-hi, #4d988e), var(--oz-teal, #2f6f68)); border-color: var(--oz-teal, #2f6f68); color: #fff8e6; }
+.btn.primary:hover { background: linear-gradient(#5aa89d, #387e76); }
+.seg button[aria-pressed=true] { background: var(--oz-teal, #2f6f68); color: #fff8e6; }
+.tabs button { font-weight: 700; letter-spacing: 0.02em; }
+.tabs button[aria-pressed=true] { border-bottom-color: var(--doc-accent, var(--dust)); }
+
+/* Records, dialogs and the title: deco capitals for headings, gold corner brackets on the cards. */
+.dhead h2, .card h1, #encounter .dossier h1 { font-weight: 700; letter-spacing: 0.03em; }
+.dhead h2 { font-size: 1.6rem; } .card h1 { font-size: 2rem; }
+.dhead { border-bottom: 2px solid var(--dust); }
+#modal { background: rgba(10, 18, 17, 0.62); }
+#modal .card { border-radius: var(--r2); border-color: rgba(156, 122, 53, 0.7); }
+#modal .card::before, #modal .card::after { content: ''; position: absolute; width: 16px; height: 16px; border: 2px solid var(--oz-gold-lo, #9c7a35); pointer-events: none; }
+#modal .card::before { top: 7px; left: 7px; border-right: 0; border-bottom: 0; }
+#modal .card::after { bottom: 7px; right: 7px; border-left: 0; border-top: 0; }
+.choice b { font: 700 1rem var(--f-sans); }
+.choice:hover::after { color: var(--dust); }
+#title .farmname { font-family: var(--f-display); font-weight: 700; letter-spacing: 0.08em; color: var(--oz-gold-hi, #f0d590); }
+#title .t-brand .kicker { color: var(--oz-ochre-hi, #de8458); letter-spacing: 0.2em; }
+#loading b { font-family: var(--f-display); font-weight: 700; letter-spacing: 0.1em; color: var(--oz-gold-hi, #f0d590); }
+
+@media (max-width: 1180px) { #ozRadio .oz-radio__track, #ozRadio input[type=range] { display: none; } }
+@media (max-width: 820px) {
+  #ozGoal { margin-top: 8px; width: auto; }
+  #ozGoal .oz-goal { padding: 7px 10px; gap: 9px; } #ozGoal .oz-goal__icon { width: 26px; height: 26px; font-size: 14px; }
+  #ozGoal .oz-goal__title { font-size: 0.84rem; margin: 2px 0 5px; }
+  .wx-chip span { display: none; }
+  .brand::after { width: 120px; margin-top: 5px; }
+  #ozRadio { top: auto; bottom: calc(150px + var(--safe-b)); right: 12px; }
+  #ozRadio .oz-radio [data-a=next] { display: none; }
+}
+@media (max-height: 700px) and (min-width: 821px) { #ozGoal .oz-goal__why { display: none; } #todo { max-height: 26dvh; } }

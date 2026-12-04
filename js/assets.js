@@ -145,6 +145,17 @@ const MUS = {
   'first-rain': ['First Rain: one-shot release when a drought breaks.', 'sting'],
 };
 for (const [id, [use, family]] of Object.entries(MUS)) add(`music:${id}`, `audio/music/${id}`, { pr: 2, use, where: `Music (${family} family)`, audio: true, stream: true, family });
+// Weather beds for the radio (js/oz-station.js): streamed loops under the music when it storms, rains or burns.
+const AMB = { rain: ['rain-glass', 'Steady rain, loop'], storm: ['city-rain', 'Heavy storm rain, loop'], fire: ['fire', 'Fire crackle, loop'] };
+for (const [id, [file, use]] of Object.entries(AMB)) add(`ambience:${id}`, `audio/ambience/${file}`, { pr: 2, use, where: 'Weather bed under the radio', audio: true, stream: true });
+// Photo textures for the 3D station (js/gfx/phototex.js): ground, iron, timber and the plant cut-outs.
+export const GFX = {
+  'red-dirt': 'Red Barkly dirt (1024): roads, the yard, bare red country', 'gibber-gravel': 'Gibber stones: the stony rises and the edge country', 'cracked-clay': 'Cracked clay: dry creek beds, the dam floor, scalds',
+  'banded-ironstone': 'Banded ironstone: breakaways and steep ground', 'galv-corrugated': 'Galvanised corrugated iron: roofs, sheds', 'red-corrugated': 'Rusted red corrugated iron: old sheds',
+  'riveted-steel': 'Riveted steel: tanks and troughs', 'weathered-post': 'Weathered timber post: fence posts and yards', 'grey-timber': 'Grey timber boards: old quarters, the bridge',
+  'rusted-drum': 'Rusted fuel drum', 'gum-bark-pale': 'Pale gum bark: trunks', spinifex: 'Spinifex hummock cut-out', 'dry-grass-tuft': 'Dry grass tuft cut-out',
+};
+for (const [id, use] of Object.entries(GFX)) add(`gfx:${id}`, `textures/${id}`, { w: id === 'red-dirt' ? 1024 : 512, h: id === 'red-dirt' ? 1024 : 512, ratio: '1:1', pr: 2, use, where: 'The 3D station', tile: true });
 export const MANIFEST = M;
 
 // ---------- Resolution ----------

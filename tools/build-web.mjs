@@ -55,7 +55,8 @@ const listed = []; let before = 0, after = 0;
 const put = (rel, buf) => { const p = path.join(OUT, 'assets', rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, buf); listed.push(rel); after += buf.length; };
 for (const { file } of res.ok) {
   const src = path.join(ASSETS, file), orig = fs.readFileSync(src); before += orig.length;
-  if (!IMG.test(file) || /-sm\.[a-z]+$/i.test(file)) { put(file, orig); continue; }
+  // Sound, small copies and the 3D station's photo textures (already web-sized, and they must tile) go across as they are.
+  if (!IMG.test(file) || /-sm\.[a-z]+$/i.test(file) || file.startsWith('textures/')) { put(file, orig); continue; }
   const s = SIZES[file.split('/')[0]] || SIZES._;
   const meta = await sharp(orig).metadata();
   const enc = w => sharp(orig).resize({ width: Math.min(w, meta.width), withoutEnlargement: true }).webp({ quality: s.q, effort: 5, smartSubsample: true }).toBuffer();

@@ -1,4 +1,5 @@
 // Interface: HUD, dock, drawer tabs, paddock labels, charts, month reports and event cards.
+import { seasonChip } from './oz-station.js';
 import { stationMapSVG } from './farm-map.js';
 import { PADDOCKS, LAND, CLASSES, SALE_CLASSES, SALE_NAMES, CHANNELS, EXPORT_SEASON, STAFF, CASUAL_WAGE, OWNER_PACKAGE, SUPP, INVEST, DRY_HOLE_COST, DRY_HOLE_ODDS, WATER_KM2,
   CONCEPTS, CATS, MONTHS, MONTHS_LONG, SEASON, RAIN_MEAN, WET_MONTHS, MUSTER_MONTHS, ROUND_OF, POLICIES, PERILS, COSMETICS, ACHIEVEMENTS } from './data.js';
@@ -124,7 +125,7 @@ export class UI {
     const wx = globalThis.__kdWeather;
     const sky = wx && wx.kind === 'dust' ? ['cloud', 'Dust on the wind'] : wx && wx.kind === 'storm' ? ['rain', 'Storms about'] : S.mods.drought > S.t ? ['sun', 'Drought declared'] : !g.roadsOpen() ? ['rain', 'Roads cut'] : prevMean >= 30 && wetR > 1.5 ? ['rain', 'Wet month'] : prevMean >= 30 && wetR < 0.4 ? ['sun', 'Dry month'] : ['cloud', `${lastRain} mm last month`];
     const SKY = { sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>', cloud: '<path d="M6.5 18a4 4 0 0 1-.4-8 6 6 0 0 1 11.5 1.2A3.4 3.4 0 0 1 17 18z"/>', rain: '<path d="M6.5 15a4 4 0 0 1-.4-8 6 6 0 0 1 11.5 1.2A3.4 3.4 0 0 1 17 15z"/><path d="M8 18.5l-.8 2M12 18.5l-.8 2M16 18.5l-.8 2"/>' };
-    $('#date').innerHTML = `<b>${MONTHS_LONG[m]} ${g.year()}</b><span>${SEASON[m]}, ${g.linked ? 'part of the national economy' : `${plural(g.monthsLeft, 'month')} to go`}</span><span class="sky"><svg viewBox="0 0 24 24">${SKY[sky[0]]}</svg>${sky[1]}</span>`;
+    $('#date').innerHTML = `<b>${MONTHS_LONG[m]} ${g.year()}</b><span>${g.linked ? 'Part of the national economy' : `${plural(g.monthsLeft, 'month')} to go`}</span>${seasonChip(S, m, wx).html}`;
     const ws = wetSeason(S.climate.rain, m), cash = S.cash, shut = g.exportShut();
     $('#gauges').innerHTML = [
       ['finance', cash < 0 ? 'Overdraft' : 'Cash', money(Math.abs(cash)), cash < 0 ? 'neg' : ''],

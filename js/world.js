@@ -21,6 +21,7 @@ import { WalkMethods } from './gfx/walk.js';
 import { ModelMethods } from './gfx/models.js';
 import { MomentMethods } from './gfx/moments.js';
 import { WildlifeMethods } from './gfx/wildlife.js';
+import { PhotoMethods } from './gfx/photos.js';
 import { PAD_GEO, PAD_LAND, CREEK, ROAD, TURKEY_NEST, outbackAt, creekWater, heightAt, lerp, smooth, distPoly, bilin, inAnyPad, inQuad, nearRoad, inYard, inBuilding } from './gfx/layout.js';
 export { PAD_GEO, heightAt };
 // A stable 0..1 hash of a position, for thinning scenery without touching any random stream.
@@ -78,6 +79,8 @@ export class World {
     this.U = { time: WU.uTime, wind: WU.uWind };
     this.clock = new THREE.Clock();
     this.tod = 16.2; this.rain = 0; this.dryness = 0; this.arid = 0.5; this.aridTarget = null; this.green = 0.4; this.cloud = 0.2; this.season = 'The Wet'; this.month = 2; this.bleach = 0;
+    // The Top End's year on the horizon and the ground (js/country.js phaseOf): eased towards phaseT, like the aridity.
+    this.phase = { towers: 0, humid: 0, shafts: 0, wetGround: 0, flood: 0, burn: 0, gold: 0 }; this.phaseT = null; this.restRain = 0;
     this.jobs = []; this.pads = {}; this.cattle = []; this.focusAnim = null; this.onPick = null; this.onHover = null;
     this.mats = {};
     if (!low) { const pp = makeComposer(R, this.scene, this.camera); this.composer = pp.composer; this.bloom = pp.bloom; this.grade = pp.grade; }
@@ -89,6 +92,8 @@ export class World {
     step('cover', () => { this.cover = groundCover(low, this.scene); this.buildScrub(this.cover.scrub); this.buildCountry(); }); step('outback', () => this.buildOutback()); step('scenery', () => this.buildScenery()); step('sites', () => this.buildSites()); step('atmos', () => { this.buildAtmos(); this.buildWeatherMoods(); });
     // Sculpted models replace their procedural stand-ins as they load; the world is complete without them.
     this.modelsReady = this.loadModels();
+    // Photo textures take over from the painted stand-ins as they load (js/gfx/photos.js).
+    this.photosReady = this.applyPhotos().catch(e => { console.warn('photo textures', e); try { this.cover?.tuft?.model(); } catch { /* already built */ } return null; });
     this.setTime(this.tod);
     this.bindPointer(canvas);
     this.resize();
@@ -176,7 +181,7 @@ export class World {
   buildRoads() {
     const M = this.mat('#5c4a3a');
     // Timber bridge over the creek.
-    const by = heightAt(2, 236) + 0.9, tim = new THREE.MeshStandardMaterial({ map: TX.timber(15, '#776350'), roughness: 0.9 });
+    const by = heightAt(2, 236) + 0.9, tim = this.bridgeMat = new THREE.MeshStandardMaterial({ map: TX.timber(15, '#776350'), roughness: 0.9 });
     tim.map.repeat.set(2, 4);
     this.add(new THREE.BoxGeometry(8.5, 0.45, 18), 0, 2, by, 236, { material: tim });
     for (const s of [-1, 1]) { this.add(new THREE.BoxGeometry(0.25, 0.25, 18), 0, 2 + s * 4.1, by + 0.95, 236, { material: tim }); for (let i = 0; i < 6; i++) this.add(new THREE.BoxGeometry(0.25, 1.1, 0.25), 0, 2 + s * 4.1, by + 0.5, 228 + i * 3.2, { material: tim }); for (const z of [230, 242]) this.add(new THREE.CylinderGeometry(0.3, 0.3, 4.5, 6), '#4d3f33', 2 + s * 3.2, by - 2.4, z); }
@@ -265,7 +270,7 @@ export class World {
   // Sync the country with the simulation: each paddock's grass follows its feed, its land condition and the
   // season; a burnt paddock is black, then flushes green with the next rain.
   sync(game) {
-    const S = game.S, t = S.t, grey = C('#9b927f');
+    const S = game.S, t = S.t, grey = C('#96866c'), gold = C('#dcae52'), gk = (this.phaseT || this.phase).gold * 0.5;
     for (const p of S.paddocks) {
       const pd = this.pads[p.id]; if (!pd) continue;
       const run = !!(p.owned || p.leased), L = pd.look;
@@ -278,7 +283,7 @@ export class World {
       const char = Math.max(fireAge >= 0 && fireAge < 6 ? 1 - Math.max(0, fireAge - 1) / 5 : 0, burnAge >= 0 && burnAge < 4 ? 0.6 * (1 - Math.max(0, burnAge - 1) / 3) : 0);
       const flush = Math.min(fireAge, burnAge) < 9 && this.green > 0.35 ? 0.25 : 0;
       const g = clamp01(this.green + L.lean + (Math.min(1, feed) - 0.6) * 0.2 + flush);
-      const dry = C(L.dry).lerp(grey, this.bleach * 0.7), grass = dry.clone().lerp(C(L.lush), g);
+      const dry = C(L.dry).lerp(gold, gk).lerp(grey, this.bleach * 0.7), grass = dry.clone().lerp(C(L.lush), g);
       const stem = pd.uni.uStem.value, head = pd.uni.uHead.value;
       stem.copy(grass).multiplyScalar(0.9); head.copy(grass).lerp(C('#e3d3a2'), 0.4 * (1 - g));
       const cover = clamp01(0.18 + 0.8 * Math.min(1, feed)) * (0.55 + 0.45 * cond) * L.cover;
@@ -299,7 +304,10 @@ export class World {
     this.dam.position.y = heightAt(-24, -16) + 0.3 + dam * 1.5;
     this.nest.position.y = heightAt(...TURKEY_NEST) + 0.7 + dam * 1.5;
     this.creekFlow = wet ? clamp01(0.35 + dam * 0.8) : clamp01((dam - 0.45) * 1.6);
-    this.creekMesh.visible = this.creekFlow > 0.04; this.creekMesh.position.y = (this.creekFlow - 0.85) * 1.5;
+    // A very big month puts the creek over its banks; a dry bed cracks (the terrain shader reads uCreekDry).
+    const flood = (this.phaseT || this.phase).flood || 0;
+    this.creekMesh.visible = this.creekFlow > 0.04; this.creekMesh.position.y = (this.creekFlow - 0.85) * 1.5 + flood * 1.5;
+    WU.uCreekDry.value = 1 - clamp01(this.creekFlow * 2.5);
     // Galahs and corellas feed on the best-grassed paddock.
     const best = S.paddocks.filter(p => this.pads[p.id]?.state?.run).sort((a, b) => this.pads[b.id].state.feed - this.pads[a.id].state.feed)[0];
     if (best) { const [x, z] = bilin(PAD_GEO[best.id], 0.45, 0.55); this.galahSpot = [x, z]; }
@@ -480,9 +488,18 @@ export class World {
     this.windowMat.emissiveIntensity = night * 2.6; this.yardLight.intensity = night * 220;
     if (this.bulbMat) this.bulbMat.emissiveIntensity = 0.25 + night * 3.5;
     this.renderer.toneMappingExposure = 1.0 + gold * 0.06 - wet * 0.1 + night * 0.3 + ad * 0.03;
+    // The season on the horizon: milky humid air in the build-up and the wet, a brown smoke layer in the early dry.
+    const PH = this.phase, hum = PH.humid, brn = PH.burn, lit = 0.2 + day * 0.8;
+    this.scene.fog.near -= hum * 170 + brn * 60; this.scene.fog.far -= hum * 620 + brn * 280;
+    this.scene.fog.color.lerp(new THREE.Color('#d3d9d6').multiplyScalar(lit), hum * 0.45).lerp(new THREE.Color('#b3987a').multiplyScalar(lit), brn * 0.3);
+    U.towers.value = PH.towers; U.shafts.value = PH.shafts; U.burn.value = brn; U.humid.value = hum;
+    U.hazeCol.value.set('#e1e5e1').multiplyScalar(0.15 + day * 0.85).lerp(skyHor, 0.35);
+    U.smokeCol.value.set('#8d7a69').multiplyScalar(0.18 + day * 0.72).lerp(new THREE.Color('#c97a44'), gold * 0.3 * day);
+    WU.uSkyRef.value.copy(skyHor).lerp(skyTop, 0.55).multiplyScalar(0.9);
+    this.hemi.intensity *= 1 + hum * 0.12; this.sun.intensity *= 1 - hum * 0.1 - brn * 0.06;
     if (this.wxA) this.applyWxLight(day);
     this._hemiBase = this.hemi.intensity;
-    const key = Math.round(h * 6) + '|' + Math.round(cover * 10) + '|' + Math.round(wet * 10) + '|' + Math.round(haze * 10) + '|' + Math.round(this.arid * 8) + '|' + Math.round((this.wxA?.dust || 0) * 8) + '|' + Math.round((this.wxA?.storm || 0) * 8);
+    const key = Math.round(h * 6) + '|' + Math.round(cover * 10) + '|' + Math.round(wet * 10) + '|' + Math.round(haze * 10) + '|' + Math.round(this.arid * 8) + '|' + Math.round((this.wxA?.dust || 0) * 8) + '|' + Math.round((this.wxA?.storm || 0) * 8) + '|' + Math.round(this.phase.towers * 6) + Math.round(this.phase.humid * 6) + Math.round(this.phase.burn * 6);
     if (key !== this._envKey) { this._envKey = key; this.envDirty = true; }
   }
   setSeason(season, green, dryness, cloud, month = 2) {
@@ -500,7 +517,7 @@ export class World {
   // Grass colours follow the season's rain: green in the wet, straw as it hays off, grey-brown late in the dry.
   applyGrass() {
     const ad = Math.max(0, this.arid - 0.5) * 2, aw = Math.max(0, 0.5 - this.arid) * 2;
-    WU.uDry.value.set('#cdb67c').lerp(new THREE.Color('#9b927f'), this.bleach * 0.7).lerp(new THREE.Color('#c99d74'), ad * 0.35);
+    WU.uDry.value.set('#cdb67c').lerp(new THREE.Color('#dcae52'), (this.phaseT || this.phase).gold * 0.5).lerp(new THREE.Color('#96866c'), this.bleach * 0.7).lerp(new THREE.Color('#c99d74'), ad * 0.35);
     WU.uGreen.value = Math.min(1, (this.rawGreen ?? this.green) * (1 - ad * 0.3) + aw * 0.12);
     WU.uLush.value.set('#6f953f').lerp(new THREE.Color('#86905e'), ad * 0.5).lerp(new THREE.Color('#5f9a44'), aw * 0.3);
   }
@@ -510,6 +527,13 @@ export class World {
     const first = this.aridTarget === null; this.aridTarget = Math.max(0, Math.min(1, a));
     if (first || now || this.reduced) { this.arid = this.aridTarget; this.applyArid(); }
   }
+  // The season's sky and ground (towers, humidity, rain shafts, wet ground, smoke, gold). The first value, a
+  // loaded save and Reduce motion apply at once; otherwise the country turns over a few seconds.
+  setPhase(P, now = false) {
+    if (!P) return; const first = this.phaseT === null; this.phaseT = { ...this.phase, ...P };
+    if (first || now || this.reduced) { Object.assign(this.phase, this.phaseT); this.applyPhase(); }
+  }
+  applyPhase() { WU.uWetG.value = this.phase.wetGround; this.applyGrass(); if (!this.anim) this.setTime(this.tod); }
   applyArid() {
     WU.uArid.value = this.arid; this._aridApplied = this.arid;
     if (this.grade) this.grade.uniforms.uArid.value = this.arid;
@@ -559,6 +583,7 @@ export class World {
     if (this.hoist) this.hoist.rotation.y += dt * 0.25 * this.U.wind.value;
     this.skyU.time.value = T;
     if (this.aridTarget !== null && Math.abs(this.aridTarget - this.arid) > 0.0005) { this.arid += (this.aridTarget - this.arid) * Math.min(1, dt * 0.5); if (Math.abs(this.arid - this._aridApplied) > 0.006 || Math.abs(this.aridTarget - this.arid) <= 0.0005) this.applyArid(); }
+    if (this.phaseT) { let moved = false; for (const k in this.phase) { const d = this.phaseT[k] - this.phase[k]; if (Math.abs(d) > 0.003) { this.phase[k] += d * Math.min(1, dt * 0.45); moved = true; } else this.phase[k] = this.phaseT[k]; } if (moved && ((this._phN = (this._phN || 0) + 1) % 6 === 0 || this.anim)) this.applyPhase(); else if (!moved && this._phN) { this._phN = 0; this.applyPhase(); } }
     // Timelapse.
     const A = this.anim;
     if (A) {
@@ -574,6 +599,9 @@ export class World {
         this.setTime(this.restTod ?? 16.2); A.done && A.done();
       }
     }
+    // Between months, a wet-season storm month keeps a thin rain falling (a third of the drops, no change to the light).
+    if (!A) { const rr = this.restRain = this.wxA && this.wxA.storm > 0.5 && this.phase.shafts > 0.25 && !this.walkState && !this.hold ? Math.min(0.5, (this.wxA.storm - 0.5) * 0.9 + this.phase.shafts * 0.15) : 0; this.rainMesh.visible = rr > 0.03; if (rr > 0.03) this.rainMesh.material.opacity = 0.2 * rr + 0.04; }
+    const drops = A ? this.rainN : Math.round(this.rainN * 0.35); if (this._drops !== drops) { this._drops = drops; this.rainMesh.geometry.setDrawRange(0, drops * 2); }
     if (this.rainMesh.visible) this.updateRain(dt);
     if (this.dust.visible || this.dustP.some(p => p.life > 0)) this.updateDust(dt);
     this.updateCattle(dt, T); this.updateStation(dt, T); this.updateDogs(dt, T); this.updatePassers(dt); this.updateRoos(dt, T); this.updateScenery(dt);
@@ -630,7 +658,7 @@ export class World {
   updateRain(dt) {
     const a = this.rainMesh.geometry.attributes.position, c = this.camera.position, t = this.controls.target;
     const cx = (c.x + t.x) / 2, cz = (c.z + t.z) / 2;
-    this.rainDrops.forEach((d, i) => { d.y -= d.s * dt; if (d.y < 0) d.y += 140; const x = cx + d.x, z = cz + d.z, y = d.y + heightAt(cx, cz); a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x - 0.6, y - 3.2, z + 0.4); });
+    const D = this.rainDrops; for (let i = 0, n = this._drops ?? D.length; i < n; i++) { const d = D[i]; d.y -= d.s * dt; if (d.y < 0) d.y += 140; const x = cx + d.x, z = cz + d.z, y = d.y + heightAt(cx, cz); a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x - 0.6, y - 3.2, z + 0.4); }
     a.needsUpdate = true;
   }
 
@@ -670,4 +698,4 @@ export class World {
     if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); }
   }
 }
-Object.assign(World.prototype, BuildingMethods, StationMethods, FaunaMethods, AtmosMethods, WeatherMethods, SceneryMethods, OutbackMethods, SiteMethods, WalkMethods, ModelMethods, MomentMethods, WildlifeMethods);
+Object.assign(World.prototype, BuildingMethods, StationMethods, FaunaMethods, AtmosMethods, WeatherMethods, SceneryMethods, OutbackMethods, SiteMethods, WalkMethods, ModelMethods, MomentMethods, WildlifeMethods, PhotoMethods);
