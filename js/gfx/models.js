@@ -1,4 +1,5 @@
-// Sculpted scenery models (made with Meshy, then shrunk to web size): a river red gum, a granite
+// Sculpted scenery models (made with Meshy, then shrunk to web size; saltbush, boulders and red gum were lightened
+// again on 2026-12-04 for smooth play: saltbush and boulders carry their colour per vertex instead of a texture): a river red gum, a granite
 // boulder pile, a red kangaroo and an emu. The world is built first from the procedural shapes; once a model
 // has loaded it takes over that shape's instanced mesh in place, keeping every instance where it was. If a
 // model is missing or fails to load, nothing changes and the procedural shape stays. Presentation only:
@@ -87,7 +88,7 @@ async function loadModel(id) {
     if (!o.isMesh) return;
     const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld);
     for (const k of Object.keys(g.attributes)) {
-      if (!['position', 'normal', 'uv'].includes(k)) { g.deleteAttribute(k); continue; }
+      if (!['position', 'normal', 'uv', 'color'].includes(k)) { g.deleteAttribute(k); continue; }
       // The files are quantised (16-bit) to keep them small; unpack to floats before moving the vertices.
       const a = g.attributes[k];
       if (a.normalized || !(a.array instanceof Float32Array) || a.isInterleavedBufferAttribute) {
@@ -113,8 +114,8 @@ async function loadModel(id) {
 }
 
 // The material each model wears: its own texture, matte, with the same seasonal shifts the procedural shape had.
-function materialFor(id, map) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.95, metalness: 0, side: id === 'redgum' ? THREE.DoubleSide : THREE.FrontSide });
+function materialFor(id, map, vertexColors = false) {
+  const m = new THREE.MeshStandardMaterial({ map, vertexColors, roughness: 0.95, metalness: 0, side: id === 'redgum' ? THREE.DoubleSide : THREE.FrontSide });
   const tint = {
     // Saltbush greens in a wet run and bleaches silver in a dry one.
     saltbush: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.56, 0.6, 0.52), 0.45) * 0.82 * mix(vec3(0.86, 1.04, 0.84), vec3(1.06, 1.02, 0.96), uArid);',
@@ -150,9 +151,12 @@ export const ModelMethods = {
     return Promise.all(Object.keys(MODELS).filter(id => !skip.includes(id)).map(async id => {
       try {
         const md = await loadModel(id); if (!md) return;
-        const mat = materialFor(id, md.map);
+        const mat = materialFor(id, md.map, !!md.geometry.attributes.color);
         for (const im of targets[id]()) {
           im.geometry = md.geometry; im.material = mat;
+          // Saltbush is planted in its thousands and stands knee high: its shadow is a smudge nobody sees, and drawing
+          // it into the shadow map cost more than the rest of the farm put together.
+          if (id === 'saltbush') im.castShadow = false;
           const lv = im.userData.leaves;
           if (lv && md.crown) lv.geometry = md.crown; // leaf cards hung on the model's own limbs
           else if (lv) lv.visible = false; // the model carries its own foliage

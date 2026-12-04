@@ -115,7 +115,7 @@ export class World {
   buildLights() {
     this.hemi = new THREE.HemisphereLight(0xbfd4e6, 0x8a7350, 0.6); this.scene.add(this.hemi);
     const s = this.sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
-    s.castShadow = true; const sm = this.low ? 1024 : this.touch ? 2048 : 4096; s.shadow.mapSize.set(sm, sm);
+    s.castShadow = true; const sm = this.low ? 1024 : 2048; // 4096 on a desktop cost a quarter of each frame for edges nobody could tell apart s.shadow.mapSize.set(sm, sm);
     const sc = s.shadow.camera; sc.left = -280; sc.right = 280; sc.top = 280; sc.bottom = -280; sc.near = 10; sc.far = 1500;
     s.shadow.bias = -0.0006; s.shadow.normalBias = this.low ? 2.2 : 1.1; s.shadow.radius = 2;
     this.scene.add(s); this.scene.add(s.target);
@@ -544,6 +544,8 @@ export class World {
     if (this.orbit && !this.walkState) { const a = dt * 0.035; const p = this.camera.position.clone().sub(ctl.target); p.applyAxisAngle(new THREE.Vector3(0, 1, 0), a); this.camera.position.copy(ctl.target).add(p); }
     if (this.walkState) this.updateWalk(dt);
     else {
+    // OzBot camera controls (js/oz-nav.js): WASD, arrows, the on-screen buttons and trackpad scrolling.
+    if (this.nav && !this.observe && !this.flyAnim && this.nav.update(raw)) { this.orbit = false; this.focusAnim = null; }
     if (!this.observe && !this.flyAnim) { ctl.target.x = Math.max(-260, Math.min(260, ctl.target.x)); ctl.target.z = Math.max(-330, Math.min(280, ctl.target.z)); ctl.target.y = this._lockY ?? 0; }
     ctl.maxPolarAngle = this.observe ? 1.62 : 1.4; ctl.minDistance = this.observe ? 12 : 40;
     ctl.update();
@@ -593,11 +595,15 @@ export class World {
     P.n++; P.t += raw; if (P.n < (this.touch ? 120 : 90)) return;
     const avg = P.t / P.n; P.n = 0; P.t = 0;
     if (!this.touch) {
-      if (P.stage > 2) return;
-      if (avg < 0.026) { P.stage = 3; return; }
+      // A desktop or laptop: aim for a steady 45 frames a second or better. Resolution first, then bloom and
+      // shadow detail, then the post-processing. Each step waits for the next 90 frames to judge it.
+      if (P.stage > 3) return;
+      if (avg < 0.022) { P.stage = 4; return; }
       P.stage++;
-      if (P.stage === 1 && this.renderer.getPixelRatio() > 1) { this.renderer.setPixelRatio(1); this.resize(); }
-      else if (P.stage <= 2) { this.lighten(2048); P.stage = 3; }
+      if (P.stage === 1) { if (this.renderer.getPixelRatio() > 1) { this.renderer.setPixelRatio(1); this.resize(); } else P.stage++; }
+      if (P.stage === 2) { this.lighten(1024); return; }
+      if (P.stage === 3 && this.composer) { this.composer.dispose?.(); this.composer = null; this.bloom = null; }
+      this.perfStage = P.stage;
       return;
     }
     if (avg < 0.036) return; // about 28 frames a second or better: leave it be

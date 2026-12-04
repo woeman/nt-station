@@ -1,8 +1,11 @@
 Scenery models, generated with Meshy (meshy.ai, text to 3D, realistic style) for Kurrajong Downs, 28 Nov 2026,
 then shrunk with gltf-transform (512 px WebP textures, quantised vertices). Check Meshy's terms for commercial use before release.
 
-kangaroo.glb   red kangaroo standing upright         Meshy task 01a22253-cb45-7420-800a-13e53952dc71 (refined)
+kangaroo.glb   red kangaroo standing upright         Meshy task 01a22253-cb45-7420-800a-13e53952dc71 (refined; 2k triangles, colour baked per vertex)
 emu.glb        adult emu standing                    Meshy task 01a22252-a25c-7362-83bf-ac47c6875a33 (refined)
-boulders.glb   weathered granite boulder pile        Meshy task 01a22252-8d19-7630-966a-a5667853fe7e (refined)
-redgum.glb     bare river red gum trunk and limbs    Meshy task 01a224b7-1474-740b-a02e-bf72686d8cff (refined, simplified to 11.5k triangles); foliage is the game's own leaf cards
-saltbush.glb   saltbush and bluebush clump           Meshy task 01a224b7-3627-747e-9176-676b8fa82ee6 (refined, Meshy remesh to 2.7k triangles)
+boulders.glb   weathered granite boulder pile        Meshy task 01a22252-8d19-7630-966a-a5667853fe7e (refined; 1k triangles, colour baked per vertex)
+redgum.glb     bare river red gum trunk and limbs    Meshy task 01a224b7-1474-740b-a02e-bf72686d8cff (refined, simplified to 11.5k, then 5.9k triangles); foliage is the game's own leaf cards
+saltbush.glb   saltbush and bluebush clump           Meshy task 01a224b7-3627-747e-9176-676b8fa82ee6 (refined, Meshy remesh to 2.7k triangles, then 550 with colour baked per vertex)
+
+Saltbush, boulders, red gum and kangaroo were lightened on 2026-12-04 (tools/lighten-model.mjs) so the farm runs smoothly:
+they are planted in their hundreds and thousands, and at full detail they put over 10 million triangles on screen.
