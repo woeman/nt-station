@@ -51,7 +51,7 @@ export function topDialog() {
 export const typing = e => e.target.matches?.('input, textarea, select, [contenteditable]');
 
 export function installKeys({ world, ui, isTitle, howTo, menu }) {
-  // The camera: the same controls as every other map in OzBot (js/oz-nav.js). WASD move, the arrows turn and tilt,
+  // The camera: the same controls as every other map in OzBot (js/oz-nav.js). WASD move, J/L turn, I/K tilt, Space clicks,
   // + and - zoom, and the buttons on the right do the same. Keys go to the camera only when nothing else wants them.
   const pad = document.createElement('div'); pad.id = 'navPad'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Camera controls'); document.body.appendChild(pad);
   const st = document.createElement('style'); st.textContent = OZ_NAV_CSS; document.head.appendChild(st);
@@ -110,6 +110,6 @@ export function installKeys({ world, ui, isTitle, howTo, menu }) {
     if (!busy && (k === 'h' || k === '?')) { e.preventDefault(); howTo(); return; }
     if (!busy && k === 'm') { e.preventDefault(); menu(); return; }
     if (!busy && k === 'p') { e.preventDefault(); ui.openTab('paddocks'); return; }
-    if (!busy && k === 'l') { e.preventDefault(); ui.openTab('flock'); return; } // L for livestock: S moves the camera now
+    if (!busy && k === 't') { e.preventDefault(); ui.openTab('flock'); return; } // T for stock: S, L and the other camera keys move the camera
   });
 }

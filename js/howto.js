@@ -16,7 +16,7 @@ const CHAPTERS = [
   ['month', 'A month', 'How a month goes', (story, touch) => `
     <p>The game goes a month at a time, and nothing happens until you say so. Take as long as you like.</p>
     <p><b>Plan.</b> The line up the top tells you the one thing to do now. Press it and it takes you there. Under it, <b>This month</b> lists the rest. Anything marked <b>Due</b> wants a decision before the month's out.</p>
-    <p><b>Finish the month.</b> When you're done, press <b>Finish the month</b>, bottom right${touch ? '' : ', or the space bar'}. The weather comes through, grass grows or gets eaten, the musters you planned go ahead and the bills get paid while you watch.</p>
+    <p><b>Finish the month.</b> When you're done, press <b>Finish the month</b>, bottom right${touch ? '' : ', or the Enter key'}. The weather comes through, grass grows or gets eaten, the musters you planned go ahead and the bills get paid while you watch.</p>
     <p><b>Read the report.</b> Then you get a short report: what was mustered, what was sold and for how much, calves weaned, cattle lost and how the feed is holding. Anything that needs you comes up as a card with a few choices. Pick one and carry on.</p>
     <p>Lost? Press <b>What now?</b> next to the line up the top and I'll tell you what I'd do.</p>`],
   ['country', 'Country', 'The country', (story, touch) => `
@@ -55,15 +55,16 @@ const CHAPTERS = [
   ['controls', 'Getting around', 'Getting around', (story, touch) => `
     <p>${touch ? 'Drag one finger to move around the station, pinch with two to come closer and twist to turn, and tap a paddock to open it.' : 'Drag to move around the station. Scroll or pinch to come closer (on a trackpad two fingers slide the view). Hold Shift, Option, Ctrl or Cmd and drag to turn and tilt. Click a paddock to open it.'} The buttons on the right do the same, and these are the same controls as the map of Australia. Everything else lives in the row of buttons along the bottom.</p>
     <dl class="ht-keys">
-      <dt><kbd>Space</kbd></dt><dd>Finish the month</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Finish the month</dd>
+      <dt><kbd>Space</kbd></dt><dd>Click whatever is under the pointer</dd>
       <dt><kbd>Tab</kbd></dt><dd>Move between buttons. <kbd>Enter</kbd> presses one</dd>
       <dt><kbd>1</kbd> to <kbd>4</kbd></dt><dd>Pick an answer on a card</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close whatever's open</dd>
       <dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Move around</dd>
-      <dt>Left and right arrow keys</dt><dd>Turn the view (or move along the buttons at the bottom)</dd>
-      <dt>Up and down arrow keys</dt><dd>Tilt toward the horizon, or look down</dd>
+      <dt><kbd>J</kbd> <kbd>L</kbd></dt><dd>Turn the view (the arrow keys work too)</dd>
+      <dt><kbd>I</kbd> <kbd>K</kbd></dt><dd>Tilt toward the horizon, or look down</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Come closer, or back off</dd>
-      <dt><kbd>P</kbd></dt><dd>Country (the paddocks), and <kbd>L</kbd> for Cattle (the stock)</dd>
+      <dt><kbd>P</kbd></dt><dd>Country (the paddocks), and <kbd>T</kbd> for Cattle (the stock)</dd>
       <dt><kbd>H</kbd></dt><dd>These notes</dd>
       <dt><kbd>C</kbd></dt><dd>Hide everything and just watch the station</dd>
       <dt><kbd>M</kbd></dt><dd>The menu</dd>
