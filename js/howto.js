@@ -12,6 +12,7 @@ const CHAPTERS = [
   ['goal', 'The goal', "What you're here for", () => `
     <p>You've got six years on Bullwaddy Station, seventy-two months. Grow what the station is worth, keep the country in good condition and stay on the right side of the bank.</p>
     <p>At the end the bank gives you a rating, from AAA at the top down to D. Net worth at market value counts most, but flog the country or let the debt get away from you and it shows.</p>
+    <p>The gold banner under the station's name keeps that score for you all the way through: the bar is the bank's rating as it stands today, and the line beside it says how the herd is eating. Click it for the detail. The chip beside the date tells you the season, what the sky's doing and what fell in the gauge last month.</p>
     <p>A station makes money three ways: selling cattle, breeding more of them, and the lease gaining value as you put in waters and look after the grass. All three run on rain, and there's only one wet a year.</p>`],
   ['month', 'A month', 'How a month goes', (story, touch) => `
     <p>The game goes a month at a time, and nothing happens until you say so. Take as long as you like.</p>

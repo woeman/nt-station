@@ -13,8 +13,24 @@ function load(name) {
   if (!base.has(name)) base.set(name, Art.resolve(`gfx:${name}`).then(r => r ? new Promise(res => loader.load(r.url, t => { t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; res(t); }, undefined, () => res(null))) : null).catch(() => null));
   return base.get(name);
 }
-export async function photo(name, { repeat = null, rotate = 0, clampEdge = false, aniso = 4 } = {}) {
+// A plant cut-out: the see-through pixels of the picture are white underneath, and the smaller copies the graphics
+// card makes for distance (mipmaps) would blend that white into the plant's edge, so far plants sparkle. Paint the
+// plant's own average colour under the see-through part first.
+function cutout(b) {
+  try {
+    const im = b.image, c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height), a = d.data; let r = 0, g = 0, bl = 0, n = 0;
+    for (let i = 0; i < a.length; i += 4) if (a[i + 3] > 200) { r += a[i]; g += a[i + 1]; bl += a[i + 2]; n++; }
+    if (!n) return b; r /= n; g /= n; bl /= n;
+    for (let i = 0; i < a.length; i += 4) { const k = a[i + 3] / 255; if (k < 0.98) { a[i] = a[i] * k + r * (1 - k); a[i + 1] = a[i + 1] * k + g * (1 - k); a[i + 2] = a[i + 2] * k + bl * (1 - k); } }
+    x.putImageData(d, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 4; return t;
+  } catch { return b; }
+}
+export async function photo(name, { repeat = null, rotate = 0, clampEdge = false, aniso = 4, plant = false } = {}) {
   const b = await load(name); if (!b) return null;
+  if (plant) return cutout(b);
   if (!repeat && !rotate && !clampEdge && aniso === 4) return b;
   const t = b.clone(); // shares the image and its upload
   if (repeat) t.repeat.set(repeat[0], repeat[1]);
@@ -45,6 +61,6 @@ export const BARK_L = lum(MEAN.bark), STEEL_L = lum(MEAN.steel);
 // Fetch the ground photos and swap them into the shared uniforms. Resolves with how many arrived.
 export async function loadGroundPhotos() {
   let n = 0;
-  await Promise.all(Object.keys(MEAN).map(async k => { const t = await photo(FILE[k], k === 'dirt' ? { aniso: 8 } : {}); if (t) { PHOTO['t' + k[0].toUpperCase() + k.slice(1)].value = t; n++; } }));
+  await Promise.all(Object.keys(MEAN).map(async k => { const t = await photo(FILE[k], k === 'dirt' ? { aniso: 8 } : {}); if (t) { const u = PHOTO['t' + k[0].toUpperCase() + k.slice(1)], old = u.value; u.value = t; old.dispose(); n++; } }));
   return n;
 }

@@ -227,7 +227,9 @@ export const StationMethods = {
     const spin = [];
     scatter('desert', low ? 260 : 620, (x, z) => spin.push([x, z, 1.0 + r() * 1.3, 0.42 + r() * 0.22, r() < 0.3 ? '#c9bd7a' : '#b3ad6e']));
     scatter('jumpup', low ? 30 : 70, (x, z) => spin.push([x, z, 0.8 + r() * 0.8, 0.45, '#b9b074']));
-    place(shrubGeo(41, '#d9cf96', '#f3ecc0'), hummockMat, spin, !low);
+    // (These modelled hummocks, about 900 triangles each and shadowed, step aside for photo cards once the spinifex
+    // picture has loaded: js/gfx/photos.js.)
+    this.spinModel = place(shrubGeo(41, '#d9cf96', '#f3ecc0'), hummockMat, spin, !low) || null;
     // Bluebush and lignum on the channels of Coolibah Creek.
     const blue = [];
     scatter('coolibah', low ? 60 : 150, (x, z) => blue.push([x, z, 0.8 + r() * 0.9, 0.7 + r() * 0.3, r() < 0.5 ? '#7f8f7a' : '#6a7d66']));

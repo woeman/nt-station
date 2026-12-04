@@ -23,6 +23,14 @@
 
 `tools/scan-assets.mjs` flagged a deliberately misnamed `Marg Kelly.PNG` and suggested `characters/marg.webp`. A second bug turned up and was fixed: a loaded portrait or scene was painted underneath its monogram or painted-plate fallback, so even working art would have stayed invisible.
 
+## OzBot polish (4 December 2026)
+
+`npm test` runs `tests/polish.test.mjs` with the rest: the goal banner reads the bank's rating and never writes to the game; its status turns to warning, trouble and loss at the thresholds the simulation enforces; the season chip covers all five parts of the Top End year; the season's sky (`phaseOf`) answers the rain record (a normal wet, a very big month, a failed wet, the early dry, the dry, the build-up); the weather bed picks fire, storm or rain; and every photo texture, weather bed and radio track named in the code exists in `assets/`.
+
+Checked in headless Chromium (software WebGL, 1440 x 900): the title, the HUD with the goal banner, radio and season chip, a record and a dialog, and the station in March, May, August, November and January from the default view, from the yard and looking at the horizon. The radio was checked standing alone (its own station plays after the first click, weather beds set) and inside a parent page that owns a hub radio (the widget shows the hub's station and this page configures nothing). No page errors.
+
+Draw calls and triangles for one frame of the default view in March, with shadows and all models loaded: 752 calls and 8.75 million triangles before; 736 calls and 7.32 million after. Textures on the graphics card went from 34 to 47 (one 1024 px and twelve 512 px photos).
+
 ## Unresolved or untested
 
 - **Real GPU performance is untested.** All browser runs used software rendering, which is far slower than any real machine. The new effects are small (under 900 point sprites and one water plane), and adaptive quality still applies, but frame rates on a real laptop or phone have not been measured.

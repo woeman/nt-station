@@ -600,7 +600,7 @@ export class World {
       }
     }
     // Between months, a wet-season storm month keeps a thin rain falling (a third of the drops, no change to the light).
-    if (!A) { const rr = this.restRain = this.wxA && this.wxA.storm > 0.5 && this.phase.shafts > 0.25 && !this.walkState && !this.hold ? Math.min(0.5, (this.wxA.storm - 0.5) * 0.9 + this.phase.shafts * 0.15) : 0; this.rainMesh.visible = rr > 0.03; if (rr > 0.03) this.rainMesh.material.opacity = 0.2 * rr + 0.04; }
+    if (!A) { const rr = this.restRain = this.wxA && this.wxA.storm > 0.6 && this.phase.shafts > 0.25 && !this.walkState && !this.hold ? Math.min(0.5, (this.wxA.storm - 0.6) * 1.1 + this.phase.shafts * 0.12) : 0; this.rainMesh.visible = rr > 0.03; if (rr > 0.03) this.rainMesh.material.opacity = 0.12 * rr + 0.03; }
     const drops = A ? this.rainN : Math.round(this.rainN * 0.35); if (this._drops !== drops) { this._drops = drops; this.rainMesh.geometry.setDrawRange(0, drops * 2); }
     if (this.rainMesh.visible) this.updateRain(dt);
     if (this.dust.visible || this.dustP.some(p => p.life > 0)) this.updateDust(dt);

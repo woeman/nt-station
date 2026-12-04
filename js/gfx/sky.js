@@ -20,9 +20,9 @@ export function makeSky() {
       //   burn    the early dry: smoke from grass fires leaning downwind, and a brown layer where it flattens out
       //   humid   a milky haze on the horizon when the air is full of water
       float towerTop(float az, out float cell) {
-        float a = az * 2.2 + time * 0.0016;
-        cell = vnoise(vec2(a, 3.7)) * 0.65 + vnoise(vec2(a * 2.7 + 5.0, 9.1)) * 0.35;
-        return towers * (0.035 + 0.4 * smoothstep(0.34, 0.86, cell));
+        float a = az * 3.4 + time * 0.0016;
+        cell = vnoise(vec2(a, 3.7)) * 0.6 + vnoise(vec2(a * 2.9 + 5.0, 9.1)) * 0.4;
+        return towers * (0.025 + 0.27 * smoothstep(0.36, 0.84, cell));
       }
       void main(){
         vec3 d = normalize(vD); float h = d.y;
@@ -49,12 +49,12 @@ export function makeSky() {
         float az = atan(d.z, d.x);
         if (towers > 0.01 && h > -0.02) {
           float cell, top = towerTop(az, cell);
-          float billow = (vnoise(vec2(az * 22.0 + time * 0.004, h * 26.0)) - 0.5) * 0.05 + (vnoise(vec2(az * 61.0, h * 70.0 - time * 0.006)) - 0.5) * 0.018;
+          float billow = (vnoise(vec2(az * 24.0 + time * 0.004, h * 30.0)) - 0.5) * 0.085 + (vnoise(vec2(az * 66.0, h * 80.0 - time * 0.006)) - 0.5) * 0.03;
           float m2 = 1.0 - smoothstep(top - 0.03, top, h + billow * (0.6 + 4.0 * top));
           float up = clamp(h / max(top, 0.02), 0.0, 1.0);
           float sideLit = pow(max(dot(d.xz / max(length(d.xz), 1e-3), sd.xz / max(length(sd.xz), 1e-3)), 0.0), 2.0);
           float puff = vnoise(vec2(az * 30.0, h * 40.0 + 2.0));
-          vec3 tc = mix(cloudDark * 0.82, cloudLit * 1.06, clamp(up * up * 0.75 + 0.3 * puff + 0.25 * sideLit - 0.12, 0.0, 1.0));
+          vec3 tc = mix(cloudDark * 0.7, cloudLit * 1.1, clamp(up * up * 0.8 + 0.42 * (puff - 0.35) + 0.25 * sideLit, 0.0, 1.0));
           tc += sunCol * sideLit * up * 0.22 * glow;
           tc = mix(tc, hor, (1.0 - up) * 0.35);
           c = mix(c, tc, m2 * 0.96 * smoothstep(-0.02, 0.012, h));
@@ -69,7 +69,7 @@ export function makeSky() {
             float dx = az - a0; dx = dx - 6.2831853 * floor(dx / 6.2831853 + 0.5);
             float lean = dx - h * (1.6 + 0.5 * fi), w = 0.012 + h * (0.55 + 0.2 * fi);
             float curl = vnoise(vec2(dx * 40.0 - time * 0.02, h * 45.0 - time * 0.035 + fi * 3.0));
-            sm += exp(-(lean * lean) / (w * w)) * (1.0 - smoothstep(0.1, 0.3 - fi * 0.04, h)) * (0.55 + 0.6 * curl);
+            sm += exp(-(lean * lean) / (w * w)) * (1.0 - smoothstep(0.08, 0.3 - fi * 0.04, h)) * (0.7 + 0.6 * curl) * (1.0 + 1.2 * exp(-h * 30.0));
           }
           float layer = exp(-pow((h - 0.085) / 0.04, 2.0)) * (0.55 + 0.45 * vnoise(vec2(az * 6.0 + time * 0.003, 4.0)));
           float sa = clamp(sm * 0.85 + layer * 0.5, 0.0, 1.0) * burn * smoothstep(-0.02, 0.01, h);

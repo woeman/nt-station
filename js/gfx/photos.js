@@ -28,15 +28,15 @@ function cardGeo(w, h, u0, u1, v0, v1) {
 }
 // The cards are lit like the ground they stand on (normals straight up), sway a little at the top, and take the
 // season's colour: the photo gives the blades and their light and shade, the country gives the hue.
-function cardMaterial(map, key, meanL, keep) {
+function cardMaterial(map, key, meanL, keep, gain = 1) {
   return patch(new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.95, metalness: 0 }), {
     key, vHead: 'uniform float uTime, uWind; varying vec3 vIP;',
     vBegin: 'vec4 ip = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); vIP = ip.xyz; float ph = uTime * 1.5 + ip.x * 0.13 + ip.z * 0.09; float bend = uv.y * uv.y; transformed.x += sin(ph) * 0.06 * uWind * bend; transformed.z += cos(ph * 0.8) * 0.04 * uWind * bend;',
     fHead: 'varying vec3 vIP; uniform vec3 uDry, uLush; uniform float uGreen, uCloud, uTime, uWetG;',
     fColor: `float g = clamp(uGreen + (fbm3(vIP.xz * 0.0035) - 0.5) * 0.6, 0.0, 1.0);
       vec3 hue = mix(uDry * vec3(1.1, 1.04, 0.9), uLush * vec3(0.95, 1.02, 0.9), g * ${keep < 0.5 ? '1.0' : '0.6'});
-      float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / ${meanL};
-      diffuseColor.rgb = mix(hue * l, diffuseColor.rgb * (dot(hue, vec3(0.3, 0.59, 0.11)) / ${meanL}), ${keep.toFixed(2)}) * vColor * (1.0 - uWetG * 0.12);
+      float l = min(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / ${meanL}, 1.7); diffuseColor.rgb = min(diffuseColor.rgb, vec3(${meanL} * 2.2)); // no sun-bleached blade may outshine the paddock: far off it would sparkle
+      diffuseColor.rgb = mix(hue * l, diffuseColor.rgb * (dot(hue, vec3(0.3, 0.59, 0.11)) / ${meanL}), ${keep.toFixed(2)}) * vColor * ${gain.toFixed(2)} * (1.0 - uWetG * 0.12);
       float cs = fbm3(vIP.xz * 0.0016 + uTime * vec2(0.0045, 0.0018)); diffuseColor.rgb *= 1.0 - uCloud * 0.36 * smoothstep(0.42, 0.68, cs);`,
     fNormal: '#ifdef DOUBLE_SIDED\nnormal *= faceDirection;\n#endif',
   });
@@ -54,7 +54,7 @@ export const PhotoMethods = {
     got.iron = [put(M.roof, galv, { gain: 1.9 }), put(M.zinc, galv, { gain: 1.9 }), put(M.zincOld, galv, { gain: 1.6 }), put(M.tank, galvH, { gain: 1.9 }), put(M.roofRust, red, { color: '#f2e6e0', gain: 1.35 })].filter(Boolean).length;
     got.timber = [put(M.post, post, { color: '#fff3e2' }), put(M.grey, grey, { color: '#f2ece2' }), put(this.bridgeMat, bridge, { color: '#e6dccd' })].filter(Boolean).length;
     got.drum = put(M.drum, drum, { color: '#ffffff' }) ? 1 : 0;
-    const [spin, tuft] = await Promise.all([photo('spinifex', { clampEdge: true }), photo('dry-grass-tuft', { clampEdge: true })]);
+    const [spin, tuft] = await Promise.all([photo('spinifex', { plant: true }), photo('dry-grass-tuft', { plant: true })]);
     got.cards = this.buildCards(spin, tuft);
     this.photoCount = got; return got;
   },
@@ -79,7 +79,8 @@ export const PhotoMethods = {
       for (const [id, n] of [['desert', low ? 260 : 620], ['jumpup', low ? 90 : 220], ['turkey', low ? 70 : 170]]) { const c = PAD_GEO[id]; if (!c) continue; for (let i = 0; i < n; i++) { const [x, z] = bilin(c, 0.02 + r() * 0.96, 0.02 + r() * 0.96); if (free(x, z)) spots.push([x, z, 1.1 + r() * 1.3, 0.8 + r() * 0.35]); } }
       // And out in the edge country, thickening to the north.
       for (let i = 0, n = low ? 500 : 1400, tries = 0; i < n && tries < n * 8; tries++) { const x = (r() - 0.5) * 1500, z = -150 - r() * 760, ob = outbackAt(x, z); if (ob < 0.25 || r() > ob * 1.1 || inAnyPad(x, z, -2) || !free(x, z)) continue; spots.push([x, z, 1.2 + r() * 1.6, 0.8 + r() * 0.35]); i++; }
-      this.spinCards = place(cardGeo(1.5, 1.0, 0.05, 0.97, 0.1, 0.74), cardMaterial(spin, 'spincard', '0.216', 0.6), spots); out.spinifex = spots.length;
+      if (this.spinModel && this.spinModel.isObject3D) this.spinModel.visible = false; // the cards stand where the modelled hummocks stood
+      this.spinCards = place(cardGeo(1.5, 1.0, 0.05, 0.97, 0.1, 0.74), cardMaterial(spin, 'spincard', '0.216', 0.78, 0.62), spots); out.spinifex = spots.length;
     }
     return out;
   },

@@ -145,9 +145,10 @@ function syncGoal() {
 { const refresh = ui.refresh.bind(ui); ui.refresh = (...a) => { const r = refresh(...a); syncGoal(); return r; }; }
 // The radio. Standing alone it plays this game's own station; framed by the hub it is the hub's radio.
 let radioMode = 'own';
-stationRadio(OzUI, $('#ozRadio'), { Art, linked: Link.on }).then(r => { radioMode = r.mode; document.body.dataset.radio = r.mode; if (r.mode === 'own' && !wantSound()) sound.music.stop(); }).catch(e => console.warn('radio', e));
+stationRadio(OzUI, $('#ozRadio'), { Art, linked: Link.on }).then(r => { radioMode = r.mode; document.body.dataset.radio = r.mode; if (r.mode === 'own' && !wantSound()) sound.music.restQuietly(); }).catch(e => console.warn('radio', e));
 // Weather under the radio: storm rain in a wet-season storm, steady rain when it only rains, fire when a paddock burns.
 let ambNow = '';
+addEventListener('pagehide', () => { try { OzUI.radio.ambience(null, 0); } catch { /* no radio */ } }); // the hub's radio outlives this page
 setInterval(() => {
   const quiet = titleOpen || !wantSound() || radioMode === 'silent';
   const a = quiet ? { kind: null, level: 0 } : ambienceFor({ fire: world.atmos?.fire || 0, storm: world.wxA?.storm || 0, rain: Math.max(world.rain || 0, world.restRain || 0), monthStorm: !!world.monthStorm });

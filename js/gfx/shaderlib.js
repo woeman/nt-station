@@ -14,7 +14,7 @@ export const GROUND = `
 uniform vec3 uDry, uLush, uSoil, uRed, uSalt, uSand, uSkyRef; uniform float uGreen, uCloud, uTime, uWet, uArid, uWetG, uCreekDry;
 ${PHOTO_GLSL}
 // Standing water after rain: puddles in the low spots, showing the sky.
-float puddleAt(vec2 p, float slope) { return smoothstep(0.69, 0.75, vnoise(p * 0.11) * 0.6 + vnoise(p * 0.47) * 0.4) * uWetG * (1.0 - smoothstep(0.02, 0.07, slope)); }
+float puddleAt(vec2 p, float slope) { return smoothstep(0.8 - 0.07 * uWetG, 0.84 - 0.07 * uWetG, vnoise(p * 0.11) * 0.6 + vnoise(p * 0.47) * 0.4) * smoothstep(0.25, 0.6, uWetG) * (1.0 - smoothstep(0.02, 0.07, slope)); }
 ${OUTBACK_GLSL}
 // How far the country has turned towards the outback here: the whole farm in a dry run, the north always more so.
 float aridAt(vec2 p) { float ob = outbackAt(p); return clamp(uArid * 0.62 + ob * (0.45 + 0.55 * uArid) + (fbm3(p * 0.0045 + 4.0) - 0.5) * 0.3, 0.0, 1.0); }
