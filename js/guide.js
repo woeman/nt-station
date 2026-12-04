@@ -28,7 +28,7 @@ export class Guide {
     const goTo = t => () => (t.act === 'pad' ? ui.selectPaddock(t.id) : ui.openTab(t.id));
     if (due) return { kind: 'due', text: due.text, act: goTo(due), why: `This one can't wait. ${stop(due.text)} Press Show me and I'll take you to it. When it's done, finish the month.` };
     if (open) return { kind: 'task', text: open.text, act: goTo(open), why: `Nothing's urgent this month. If you want something to do, here it is. ${stop(open.text)} Otherwise you can finish ${month} as it is.` };
-    return { kind: 'finish', text: `Finish ${month} when you're ready`, act: () => this.pulse(), why: `You're all square for ${month}. Press Finish the month, bottom right (or the space bar), and see what it brings.` };
+    return { kind: 'finish', text: `Finish ${month} when you're ready`, act: () => this.pulse(), why: `You're all square for ${month}. Press Finish the month, bottom right (or the Enter key), and see what it brings.` };
   }
   update() {
     if (this.blocked()) { this.el.classList.add('hidden'); document.body.classList.remove('goal-finish'); return; }

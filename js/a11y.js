@@ -1,8 +1,10 @@
 // Accessibility: shapes for paddock states (so nothing depends on colour alone), a colour-blind-safe palette,
-// keyboard navigation (focus kept inside open dialogs and given back after, arrow keys along the dock, camera
-// keys, a few letter shortcuts) and the plumbing the settings need. Presentation only: it never touches the
+// keyboard navigation (focus kept inside open dialogs and given back after, arrow keys along the dock, the
+// camera controls shared with the rest of OzBot, a few letter shortcuts) and the plumbing the settings need. Presentation only: it never touches the
 // game's numbers.
+import * as THREE from 'three';
 import { settings } from './settings.js';
+import { ozNav, OZ_NAV_CSS } from './oz-nav.js';
 
 const $ = s => document.querySelector(s);
 
@@ -49,6 +51,14 @@ export function topDialog() {
 export const typing = e => e.target.matches?.('input, textarea, select, [contenteditable]');
 
 export function installKeys({ world, ui, isTitle, howTo, menu }) {
+  // The camera: the same controls as every other map in OzBot (js/oz-nav.js). WASD move, J/L turn, I/K tilt, Space clicks,
+  // + and - zoom, and the buttons on the right do the same. Keys go to the camera only when nothing else wants them.
+  const pad = document.createElement('div'); pad.id = 'navPad'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'Camera controls'); document.body.appendChild(pad);
+  const st = document.createElement('style'); st.textContent = OZ_NAV_CSS; document.head.appendChild(st);
+  const camFree = () => !topDialog() && !isTitle() && !world.walkState && !world.flyAnim && !document.body.classList.contains('walking') && !document.body.classList.contains('observing');
+  world.nav = ozNav({ THREE, controls: world.controls, camera: world.camera, dom: world.renderer.domElement, pad, keysOn: camFree, panScale: 0.7,
+    home: () => { world.orbit = false; world.focus(null); } });
+
   // Tab and Shift+Tab stay inside the open dialog.
   addEventListener('keydown', e => {
     if (e.key !== 'Tab') return;
@@ -100,19 +110,6 @@ export function installKeys({ world, ui, isTitle, howTo, menu }) {
     if (!busy && (k === 'h' || k === '?')) { e.preventDefault(); howTo(); return; }
     if (!busy && k === 'm') { e.preventDefault(); menu(); return; }
     if (!busy && k === 'p') { e.preventDefault(); ui.openTab('paddocks'); return; }
-    if (!busy && k === 's') { e.preventDefault(); ui.openTab('flock'); return; }
-    // Camera keys, when nothing in the interface has focus.
-    const free = document.activeElement === document.body || document.activeElement === $('#scene') || !document.activeElement;
-    if (!free || world.walkState || world.flyAnim) return;
-    const ctl = world.controls, cam = world.camera, off = cam.position.clone().sub(ctl.target);
-    let did = true;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const a = (e.key === 'ArrowLeft' ? -1 : 1) * 0.12, x = off.x, z = off.z; off.x = x * Math.cos(a) - z * Math.sin(a); off.z = x * Math.sin(a) + z * Math.cos(a); }
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-      const r = off.length(), pol = Math.acos(Math.max(-1, Math.min(1, off.y / r))), np = Math.max(ctl.minPolarAngle, Math.min(ctl.maxPolarAngle, pol + (e.key === 'ArrowUp' ? -0.08 : 0.08)));
-      const h = Math.hypot(off.x, off.z) || 1, s = Math.sin(np) * r / h; off.x *= s; off.z *= s; off.y = Math.cos(np) * r;
-    }
-    else if (e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') { const r = off.length(), nr = Math.max(ctl.minDistance, Math.min(ctl.maxDistance, r * (e.key === '-' || e.key === '_' ? 1.15 : 0.87))); off.multiplyScalar(nr / r); }
-    else did = false;
-    if (did) { e.preventDefault(); world.orbit = false; world.focusAnim = null; cam.position.copy(ctl.target).add(off); ctl.update(); }
+    if (!busy && k === 't') { e.preventDefault(); ui.openTab('flock'); return; } // T for stock: S, L and the other camera keys move the camera
   });
 }
