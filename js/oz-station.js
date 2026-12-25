@@ -21,7 +21,8 @@ export function monthsToWet(m) { return WET_MONTHS.includes(m) ? 0 : ((10 - m) %
 //   status  lost (receivership), won (finished A or better), bad (the bank or the herd is in trouble now),
 //           warn (heading that way), ok
 export function goalState(g) {
-  const S = g.S, A = g.appraisal(), m = g.moy(), eq = g.equityRatio(), adq = S.herd.adq ?? 1;
+  // A is the rating so far: a twelve-month average, so it does not rise every wet and fall every dry (sim.js ratingSoFar()).
+  const S = g.S, A = g.ratingSoFar ? g.ratingSoFar() : { ...g.appraisal(), rated: true }, m = g.moy(), eq = g.equityRatio(), adq = S.herd.adq ?? 1;
   const od = S.odLimit || 1, room = (S.cash + od) / od, nw = g.ownerNetWorth(), nw0 = S.nw0 || nw, growth = nw / nw0 - 1;
   const toWet = monthsToWet(m), left = Math.max(0, g.monthsLeft);
   const lost = S.ended === 'receivership', done = !!S.over && !lost;
@@ -33,11 +34,13 @@ export function goalState(g) {
   const feed = adq >= 0.95 ? 'herd well fed' : adq >= 0.85 ? 'feed tightening' : adq >= 0.6 ? 'herd going hungry' : 'herd starving';
   const bank = eq < 0.5 ? `equity ${Math.round(eq * 100)}%: the bank is watching` : S.cash < 0 ? `overdraft ${money(-S.cash)} of ${money(od)}` : `cash ${money(S.cash)}`;
   const wet = toWet === 0 ? 'the wet is on' : toWet === 1 ? 'the wet is due next month' : `${toWet} months to the wet`;
-  const label = lost ? 'Receivers appointed' : done ? `Final rating ${A.grade}` : `Rating ${A.grade} · ${feed}`;
+  const label = lost ? 'Receivers appointed' : done ? `Final rating ${A.grade}` : A.rated ? `Rating so far ${A.grade} · ${feed}` : `First year, not yet rated · ${feed}`;
   const facts = `Worth ${money(nw)} (${growth >= 0 ? 'up' : 'down'} ${Math.abs(growth * 100).toFixed(0)}% on the day you started), ${bank}, country ${Math.round(A.country)}/100, ${wet}.`;
   const rule = g.linked ? 'The station trades in the national economy for as long as you keep it.' : `${left} of 72 months to go. The bank rates you AAA to D at the end: net worth counts most, then the country and your name.`;
-  const why = lost ? 'Equity fell under 35% or the overdraft ran out, and the bank took the station.' : `${facts} ${rule} Under 35% equity, or past the overdraft limit with nothing left to sell, and the receivers come.`;
-  return { value: clamp(A.pts / 100), label, status, why, grade: A.grade, pts: A.pts, eq, adq, room, toWet, growth, left };
+  // Net worth dips every dry (cattle lose weight, wages go out, nothing is sold in the wet) and recovers by March.
+  const how = lost || done ? '' : A.rated ? ' The rating so far uses your average net worth over the last twelve months, so it does not swing with the seasons.' : ' The first rating comes after a full year: net worth dips every dry and recovers in the wet, so one month says little.';
+  const why = lost ? 'Equity fell under 35% or the overdraft ran out, and the bank took the station.' : `${facts} ${rule}${how} Under 35% equity, or past the overdraft limit with nothing left to sell, and the receivers come.`;
+  return { value: clamp(A.pts / 100), label, status, why, rated: A.rated, grade: A.grade, pts: A.pts, eq, adq, room, toWet, growth, left };
 }
 export const GOAL = {
   kicker: 'Your goal · six years on the Barkly', icon: '★',

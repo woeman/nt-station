@@ -87,13 +87,13 @@ const COND_WORD = h => h >= 0.92 ? 'Fat' : h >= 0.82 ? 'Good' : h >= 0.72 ? 'Fai
 export class UI {
   constructor(game, world, hooks) {
     this.g = game; this.w = world; this.hooks = hooks;
-    this.tab = null; this.sel = null; this.lt = 'is'; this.ly = null; this.open = {}; this.mapMode = 'feed';
+    this.tab = null; this.sel = null; this.lt = 'is'; this.ly = null; this.open = {}; this.asked = {}; this.mapMode = 'feed';
     this.draft = { moveTo: null, moveN: 500, dsCls: 'steers2', dsCh: 'south', dsN: 500, buyCls: 'breeders', buyN: 500, fwdM: null, fwdN: 500, loan: 1000000, yrs: 10, rainTick: 5000 };
     this.charts = {}; this.queue = []; this.busy = false;
     this.build();
   }
   monthName(m) { return MONTHS_LONG[m]; }
-  setGame(g) { this.g = g; this.sel = null; this.tab = null; this.closeDrawer(); this.buildLabels(); this.refresh(); }
+  setGame(g) { this.g = g; this.asked = {}; this.whenFree = null; this.sel = null; this.tab = null; this.closeDrawer(); this.buildLabels(); this.refresh(); }
   // Calls into the 3D world are guarded: the scene may not know a paddock or a method yet, and the records must still work.
   wc(fn, ...a) { try { return this.w && typeof this.w[fn] === 'function' ? this.w[fn](...a) : undefined; } catch (e) { console.warn('world.' + fn, e); return undefined; } }
 
@@ -108,7 +108,7 @@ export class UI {
       if (e.target.matches('input, textarea, select')) return;
       if ((e.code === 'Enter' || e.code === 'Space') && !this.busy && e.target.closest?.('.fm-pad')) { e.preventDefault(); const el = e.target.closest('.fm-pad'); this.act('pad', el.dataset, el); return; }
       // Enter finishes the month (Space clicks whatever is under the pointer, js/oz-nav.js)
-      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.busy && $('#modal').classList.contains('hidden') && !this.encOpenNow() && !$('#title').offsetParent && !document.body.classList.contains('observing') && !document.querySelector('.t-sheet') && !(e.target.closest?.('button, a, summary, [role="button"], [role="tab"]') && e.target.matches(':focus-visible') && e.target.id !== 'advance')) { e.preventDefault(); this.hooks.advance(); }
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.busy && !e.repeat && performance.now() - (this.quietT || 0) > 700 && $('#modal').classList.contains('hidden') && !this.encOpenNow() && !$('#title').offsetParent && !document.body.classList.contains('observing') && !document.querySelector('.t-sheet') && !(e.target.closest?.('button, a, summary, [role="button"], [role="tab"]') && e.target.matches(':focus-visible') && e.target.id !== 'advance')) { e.preventDefault(); this.hooks.advance(); }
       if (/^[1-4]$/.test(e.key) && (this.encOpenNow() || !$('#modal').classList.contains('hidden')) && this.onChoice) { const b = document.querySelector(`#encounter:not(.hidden) .choice[data-i="${+e.key - 1}"], #modal:not(.hidden) .choice[data-i="${+e.key - 1}"]`); if (b) { e.preventDefault(); b.click(); } return; }
       if (e.code === 'Enter' && this.encOpenNow() && this.onNext && !e.target.closest('button')) { e.preventDefault(); this.onNext(); return; }
       if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden') && this.modalEsc) this.modalEsc(); else this.closeDrawer(); }
@@ -191,7 +191,11 @@ export class UI {
     this.render(true);
     this.coach && this.coach.notify('tab', id);
   }
-  closeDrawer() { this.tab = null; $('#drawer').classList.add('closed'); document.querySelectorAll('#dock button').forEach(b => b.setAttribute('aria-pressed', 'false')); if (this.sel) { this.sel = null; this.wc('select', null); this.updateLabelText(); } }
+  closeDrawer() {
+    // Let go of the tab's button (or whatever in the drawer had the keys), so Enter finishes the month, as the
+    // button says, and does not press the tab again.
+    const a = document.activeElement; if (a && a.closest && a.closest('#dock, #drawer')) a.blur();
+    this.tab = null; $('#drawer').classList.add('closed'); document.querySelectorAll('#dock button').forEach(b => b.setAttribute('aria-pressed', 'false')); if (this.sel) { this.sel = null; this.wc('select', null); this.updateLabelText(); } }
   selectPaddock(id) {
     if (!id || !this.g.pad(id)) return;
     this.sel = id; this.wc('select', id); this.wc('focus', id, 300);
@@ -370,8 +374,14 @@ export class UI {
     else {
       if (!fms.find(([mm]) => mm === D.fwdM)) D.fwdM = fms[Math.min(1, fms.length - 1)][0];
       h += `<div class="seg wrap4" style="margin-top:12px">${fms.map(([mm]) => `<button data-act="fwdM" data-v="${mm}" aria-pressed="${mm === D.fwdM}">${MONTHS[mm]}<small>${kg(g.forwardPrice(mm))}</small></button>`).join('')}</div>`;
-      h += `<label class="fld">Steers to contract <b id="fwdVal">${n0(D.fwdN)} head</b></label><input type="range" min="100" max="4000" step="100" value="${D.fwdN}" data-in="fwdN" aria-label="Steers to contract"><div id="fwdCalc">${this.fwdCalc()}</div>`;
-      h += `<div class="btns"><button class="btn primary" data-act="fwdLock">Sign this contract</button></div>`;
+      // The exporter signs only for feeder steers on hand that are not already promised, so the slider stops there.
+      const room = Math.floor(g.forwardRoom() / 100) * 100;
+      if (room < 100) h += `<div class="note">You have no feeder steers free to contract${S.forwards.length ? ': those on hand are already promised' : ''}. The exporter signs only for cattle you can load.</div>`;
+      else {
+        D.fwdN = Math.max(100, Math.min(D.fwdN, room, 4000));
+        h += `<label class="fld">Steers to contract <b id="fwdVal">${n0(D.fwdN)} head</b></label><input type="range" min="100" max="${Math.min(4000, room)}" step="100" value="${D.fwdN}" data-in="fwdN" aria-label="Steers to contract"><div id="fwdCalc">${this.fwdCalc()}</div>`;
+        h += `<div class="btns"><button class="btn primary" data-act="fwdLock">Sign this contract</button></div>`;
+      }
     }
     return ['Cattle', `Brahman breeding herd, ${n0(g.herdAE())} adult equivalents`, h];
   }
@@ -410,7 +420,7 @@ export class UI {
     const w = g.weight('steers2'), spec = g.inSpec('export', 'steers2');
     return `<div class="rows">${row(`Contract price, ${MONTHS_LONG[m]} boat`, `${kg(fp)}, about ${money(n * fp * w * 0.95)}`)}${row('Darwin price today', kg(spot))}${row('Feeder steers on hand', `${n0(have)}, ${Math.round(w)} kg, ${pct(spec)} in the boat's window`)}${row('Already contracted', `${n0(already)} head`)}</div>
       ${n + already > have * spec * 0.7 ? `<div class="note" style="color:var(--ink)">That is ${have > 0 ? pct((n + already) / Math.max(1, have * spec)) + ' of' : 'more than'} the steers you could put on a boat today. Producers rarely contract more than half to two thirds, because a missed muster, a wet road or overweight cattle leaves them paying to get out.</div>` : ''}
-      <p class="cap">Contract steers are delivered when a muster in or just before that month sends feeder steers to Darwin. The contract price follows Darwin's usual seasonal pattern, less a small margin for the exporter.</p>`;
+      <p class="cap">A muster before the boat's month holds the contract steers back instead of selling them. They are delivered by a muster that sends feeder steers to Darwin in that month or the month before; any still owed in the boat's own month are gathered and trucked then. The contract price follows Darwin's usual seasonal pattern, less a small margin for the exporter.</p>`;
   }
 
   // ---------- Markets ----------
@@ -487,6 +497,17 @@ export class UI {
       h += `<table class="fin"><tr class="h"><td>Income</td><td></td></tr>${is.R.map(([k, v]) => `<tr><td>${k}</td><td>${full(v)}</td></tr>`).join('') || '<tr><td>None yet</td><td>$0</td></tr>'}<tr class="t"><td>Total income</td><td>${full(is.rev)}</td></tr>
         <tr class="h"><td>Expenses</td><td></td></tr>${is.X.map(([k, v]) => `<tr><td>${k}</td><td>${full(v)}</td></tr>`).join('')}<tr class="t"><td>Total expenses</td><td>${full(is.exp)}</td></tr>
         <tr class="t"><td>Profit before tax</td><td class="${cls(is.pbt)}">${full(is.pbt)}</td></tr><tr><td>Income tax expense</td><td>${full(is.tax)}</td></tr><tr class="gt"><td>Net profit</td><td class="${cls(is.np)}">${full(is.np)}</td></tr></table>`;
+      // Why the tax does not follow the profit line: shown for a closed year, from the working kept at year end.
+      const tw = yr && yr.taxWork;
+      if (tw) {
+        const line = (k, v) => `<tr><td>${k}</td><td class="${cls(v)}">${full(v)}</td></tr>`;
+        h += `<h3>How the tax was worked out</h3><table class="fin">${line('Profit before tax', tw.pbt)}
+          ${Math.abs(tw.herd) > 0.5 ? line(tw.herd > 0 ? 'Add: fall in the herd\'s book value (60%)' : 'Less: rise in the herd\'s book value (60%)', tw.herd) : ''}
+          ${tw.fmdIn > 0.5 ? line('Less: Farm Management Deposits made', -tw.fmdIn) : ''}${tw.fmdOut > 0.5 ? line('Add: Farm Management Deposits withdrawn', tw.fmdOut) : ''}${tw.writeOff > 0.5 ? line('Less: instant asset write-off', -tw.writeOff) : ''}
+          ${yr.used > 0.5 ? line('Less: tax losses from earlier years', -yr.used) : ''}
+          <tr class="t"><td>Taxable income</td><td>${full(yr.taxable)}</td></tr><tr class="gt"><td>Income tax at 25%</td><td>${full(yr.tax)}</td></tr></table>
+          <p class="cap">Tax is not charged on the profit line. The herd's growth in value is profit in the books as it happens, but most of it is taxed only when cattle are sold. ${tw.herd > 0.5 ? `This year the herd's book value fell by ${money(-tw.herdCh)}, mostly because more cattle were sold than were bred, so tax caught up with income booked in earlier years${tw.pbt < 0 && yr.tax > 0 ? ': that is how a year can show a loss and still owe tax' : ''}.` : tw.herd < -0.5 ? `This year the herd's book value rose by ${money(tw.herdCh)}, and 60% of that rise is left out until the cattle are sold.` : ''}${tw.before < 0 ? ` The year made a tax loss of ${money(-tw.before)}, carried forward against future years.` : ''}</p>`;
+      }
       h += `<p class="cap">Accrual basis. Cattle are biological assets: the herd earns income as calves are born, cattle put on weight and prices move, not when they are sold. A sale swaps cattle for cash at book value, so it shows in the cash flow, not here. The financial year runs July to June.</p>`;
     } else if (t === 'bs') {
       const bs = yr ? yr.bs : g.balanceSheet();
@@ -648,7 +669,12 @@ export class UI {
       case 'lt': this.lt = d.v; break;
       case 'ly': this.ly = d.v === '' ? null : +d.v; break;
       case 'alm': this.open[d.id] = !this.open[d.id]; break;
-      case 'concept': this.open[d.id] = true; this.hideModal(); this.openTab('almanac'); setTimeout(() => { const b = document.querySelector(`[data-act="alm"][data-id="${d.id}"]`); b && b.scrollIntoView({ block: 'center' }); }, 60); return;
+      case 'concept':
+        // On a card (the month report, a decision, a claim) the concept opens in place. Closing the card to show the
+        // almanac would drop whatever the card was waiting for: at a month end that froze the game, and on a claim
+        // card the bill was never settled.
+        if (el && el.closest('#modal, #encounter')) { this.conceptNote(el, d.id); return; }
+        this.open[d.id] = true; this.hideModal(); this.openTab('almanac'); setTimeout(() => { const b = document.querySelector(`[data-act="alm"][data-id="${d.id}"]`); b && b.scrollIntoView({ block: 'center' }); }, 60); return;
       case 'copyAlm': { const txt = Object.keys(g.S.concepts).map(k => `${CONCEPTS[k][1]}: ${CONCEPTS[k][2]}`).join('\n'); navigator.clipboard?.writeText(txt).then(() => this.toast('Copied to your clipboard'), () => this.toast('Copying is blocked here')); return; }
       case 'choice': if (this.onChoice) this.onChoice(+d.i); return;
       case 'modalNext': if (this.onNext) this.onNext(); return;
@@ -677,18 +703,24 @@ export class UI {
 
   // ---------- Monthly to-do list ----------
   tasks() {
-    const g = this.g, S = g.S, H = S.herd, m = g.moy(), out = [], add = (due, text, act, id) => out.push({ due, text, act, id });
+    const g = this.g, S = g.S, H = S.herd, m = g.moy(), out = [], add = (due, text, act, id, ask) => out.push({ due, text, act, id, ask });
     if (S.over) return out;
     const act = g.active(), r = ROUND_OF(m), planned = act.filter(p => S.plan.muster[p.id]);
     if (r) {
       const open = act.filter(p => !g.musterBlock(p.id) && !S.plan.muster[p.id]), last = m === 6 || m === 9;
-      if (open.length && (last || !planned.length)) add(last, last ? `Last month of the ${r === 1 ? 'first' : 'second'} round: ${listOf(open.map(p => g.meta(p.id).name))} not yet mustered` : `${r === 1 ? 'First' : 'Second'}-round mustering is open. ${plural(open.length, 'paddock')} still to muster`, 'tab', 'paddocks');
+      // Not due until the round's last month, but worth one calm question (ask) if a month is being finished with
+      // nothing mustered yet this round and nothing planned: see confirmFinish.
+      const begun = act.some(p => p.done[r] > S.t - 8);
+      if (open.length && (last || !planned.length)) add(last, last ? `Last month of the ${r === 1 ? 'first' : 'second'} round: ${listOf(open.map(p => g.meta(p.id).name))} not yet mustered` : `${r === 1 ? 'First' : 'Second'}-round mustering is open. ${plural(open.length, 'paddock')} still to muster`, 'tab', 'paddocks', !last && !begun ? `muster-${r}-${g.year()}` : null);
     }
     const lab = g.labourNow(); if (lab.need > lab.supply * 1.03) add(true, `Short of hands: ${lab.need.toFixed(1)} people's work needed, ${lab.supply.toFixed(1)} available. Book contract musterers or muster less`, 'tab', 'people');
-    if (S.cash < 0 && S.cash + S.odLimit < 300000) add(true, `Only ${money(S.cash + S.odLimit)} of overdraft left. Sell cattle or borrow`, 'tab', 'finance');
+    const room = S.cash + S.odLimit, emerg = g.emergencyLoans();
+    if (S.cash < 0 && room < 0) add(true, `You are ${money(-room)} over the overdraft limit. Sell cattle or borrow before the month ends, or the bank will step in`, 'tab', 'finance');
+    else if (S.cash < 0 && room < 300000) add(true, `Only ${money(room)} of overdraft left. Sell cattle or borrow`, 'tab', 'finance');
+    if (emerg >= 2 && S.cash < 0) add(room < 600000, 'The bank will not grant another emergency loan while two are unpaid. If the overdraft limit is passed again, it appoints receivers', 'tab', 'finance');
     const fw = S.forwards.reduce((s, f) => s + f.n, 0); if (fw > H.steers2) add(true, `Boat contracts for ${n0(fw)} steers, but only ${n0(H.steers2)} feeder steers on hand`, 'tab', 'flock');
     const dueNow = S.forwards.filter(f => f.due <= S.t && f.n > 0);
-    if (dueNow.length && !(S.sell.steers2 === 'export' && planned.length)) add(true, `${n0(dueNow.reduce((s, f) => s + f.n, 0))} contract steers are due on this month's boat. Muster a paddock with feeder steers set to the Darwin boat`, 'tab', 'paddocks');
+    if (dueNow.length) add(false, g.exportShut() ? `${n0(dueNow.reduce((s, f) => s + f.n, 0))} contract steers are due this month, but ${g.exportShut().replace(/\.$/, '').replace(/^./, c => c.toLowerCase())}` : `${n0(dueNow.reduce((s, f) => s + f.n, 0))} contract steers go on this month's boat, from the feeder steers on hand`, 'tab', 'flock');
     const hungry = act.filter(p => p.ae >= 20 && feedState(g, p).key === 'short');
     if (hungry.length) add(false, `Feed is running out in ${listOf(hungry.map(p => g.meta(p.id).name))}. Move cattle or sell some`, 'pad', hungry[0].id);
     const over = g.herdAE() / Math.max(1, g.ratedCapacity(false)); if (over > 1.1 && !hungry.length) add(false, `The station is carrying ${pct(over - 1)} more than its safe capacity`, 'tab', 'flock');
@@ -725,9 +757,13 @@ export class UI {
       <div class="coming">${this.coming().map(c => `<div>${c}</div>`).join('')}</div>` : ''}`;
   }
   confirmFinish(due, go) {
-    const all = this.tasks();
-    this.showModal(`<div class="from">Before you finish ${MONTHS_LONG[this.g.moy()]}</div><h1>${plural(due.length, 'thing')} still due</h1><div class="body">These need a decision this month. You can still finish now, but some can't be undone later.</div>
-      <div class="choices">${due.map(t => `<button class="choice" data-act="choice" data-i="${all.findIndex(x => x.text === t.text)}"><b>${esc(t.text)}</b><span>Go to it</span></button>`).join('')}<button class="choice" data-act="modalNext"><b>Finish the month anyway</b></button></div>`, { esc: () => this.hideModal() });
+    const all = this.tasks(), strict = due.filter(t => t.due), r = ROUND_OF(this.g.moy());
+    // An "ask" item is not due: it is asked about once (a muster round with nothing mustered and nothing planned).
+    for (const t of due) if (t.ask) this.asked[t.ask] = true;
+    const head = strict.length ? `<h1>${plural(strict.length, 'thing')} still due</h1><div class="body">${strict.length === due.length ? 'These need' : 'The items marked Due need'} a decision this month. You can still finish now, but some can't be undone later.</div>`
+      : `<h1>No muster planned</h1><div class="body">Nothing has been mustered yet in this round and no muster is planned for ${MONTHS_LONG[this.g.moy()]}. Calves are branded and weaned, and sale cattle drafted, only when a paddock is mustered. The ${r === 1 ? 'first round runs to the end of July' : 'second round runs to the end of October'}, so it can wait if you mean it to. You won't be asked again this round.</div>`;
+    this.showModal(`<div class="from">Before you finish ${MONTHS_LONG[this.g.moy()]}</div>${head}
+      <div class="choices">${due.map(t => `<button class="choice" data-act="choice" data-i="${all.findIndex(x => x.text === t.text)}"><b>${t.due && strict.length !== due.length ? 'Due: ' : ''}${esc(t.text)}</b><span>Go to it</span></button>`).join('')}<button class="choice" data-act="modalNext"><b>Finish the month anyway</b></button></div>`, { esc: () => this.hideModal() });
     this.onChoice = i => { this.hideModal(); const t = this.tasks()[i]; if (t) { if (t.act === 'pad') this.selectPaddock(t.id); else this.openTab(t.id); } };
     this.onNext = () => { this.hideModal(); go(); };
   }
@@ -806,11 +842,23 @@ export class UI {
     for (const id of this.g.takeNewAch()) if (ACHIEVEMENTS[id]) this.toast(`<span>Achievement</span><b>${ACHIEVEMENTS[id][0]}</b><span>New upgrade in Homestead</span>`);
     const n = this.g.takeNewConcepts().filter(id => CONCEPTS[id]); n.slice(0, 3).forEach(id => this.toast(`<span>New in your almanac</span><b>${CONCEPTS[id][1]}</b>`)); if (n.length > 3) this.toast(`<span>and ${plural(n.length - 3, 'more concept')}</span>`);
   }
-  conceptChips(ids, fresh = []) { return (ids || []).filter(id => CONCEPTS[id]).map(id => `<button class="chip ${fresh.includes(id) ? 'new' : ''}" data-act="concept" data-id="${id}">${CONCEPTS[id][1]}</button>`).join(''); }
+  // A concept explained under its chip, on the card it was clicked on. Clicking the chip again folds it away.
+  conceptNote(chip, id) {
+    const box = chip.closest('.concepts'), c = CONCEPTS[id]; if (!box || !c) return;
+    const old = box.querySelector('.concept-note'), same = old && old.dataset.id === id;
+    if (old) old.remove();
+    box.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    if (same) return;
+    const n = document.createElement('div'); n.className = 'concept-note'; n.dataset.id = id; n.setAttribute('role', 'note');
+    n.innerHTML = `<b>${c[1]}</b><p>${c[2]}</p><p class="here">${c[3]}</p>${this.g.S.concepts[id] !== undefined ? '<p class="kept">It is in your almanac, under ' + c[0] + '.</p>' : ''}`;
+    box.appendChild(n); chip.setAttribute('aria-expanded', 'true'); this.open[id] = true;
+    n.scrollIntoView({ block: 'nearest' });
+  }
+  conceptChips(ids, fresh = []) { return (ids || []).filter(id => CONCEPTS[id]).map(id => `<button class="chip ${fresh.includes(id) ? 'new' : ''}" data-act="concept" data-id="${id}" aria-expanded="false">${CONCEPTS[id][1]}</button>`).join(''); }
 
   // ---------- Modals ----------
   showModal(html, { esc: escFn } = {}) { $('#card').innerHTML = html; $('#modal').classList.remove('hidden'); this.modalEsc = escFn || null; const f = $('#card').querySelector('button'); f && f.focus({ preventScroll: true }); $('#card').scrollTop = 0; }
-  hideModal() { $('#modal').classList.add('hidden'); this.onChoice = null; this.onNext = null; this.modalEsc = null; }
+  hideModal() { if (!$('#modal').classList.contains('hidden')) this.quietT = performance.now(); $('#modal').classList.add('hidden'); this.onChoice = null; this.onNext = null; this.modalEsc = null; }
   menu() {
     const g = this.g, on = g.S.tut && g.S.tut.on;
     const item = (v, b, sub) => `<button class="choice" data-act="menuAct" data-v="${v}"><b>${b}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;

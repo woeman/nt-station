@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../js/sim.js';
+import { EVENTS } from '../js/events.js';
 import { goalState, seasonChip, ambienceFor, monthsToWet, GOAL, TRACKS } from '../js/oz-station.js';
 import { phaseOf, seasonLook } from '../js/country.js';
 import { MANIFEST, GFX } from '../js/assets.js';
@@ -16,8 +17,29 @@ test('the goal is the bank\'s own rating, and reading it changes nothing', () =>
   const G = goalState(g), A = g.appraisal();
   assert.equal(JSON.stringify(g.S), before, 'goalState must not write to the game');
   assert.equal(G.grade, A.grade); assert.equal(G.value, Math.max(0, Math.min(1, A.pts / 100)));
-  assert.equal(G.status, 'ok'); assert.match(G.label, /^Rating /); assert.match(G.why, /months to go/);
+  assert.equal(G.status, 'ok'); assert.match(G.label, /^First year, not yet rated/); assert.equal(G.rated, false); assert.match(G.why, /months to go/);
   assert.ok(GOAL.title.length > 20 && GOAL.kicker);
+});
+test('the rating so far is steady: a twelve-month average, not the month\'s own net worth', () => {
+  // Net worth dips every dry and recovers every wet. Scored month by month it read B, CCC, BBB, A within a year.
+  const g = Game.create(4242), raw = [], smooth = [];
+  const settle = () => { while (g.S.ins.queue.length) g.settleClaim(g.S.ins.queue[0].id, true); };
+  for (let i = 0; i < 60; i++) {
+    // A plain manager: both muster rounds, a contract camp when short-handed, the quiet answer on every card.
+    if ([4, 8].includes(g.moy())) for (const p of g.active()) g.planMuster(p.id);
+    const lab = g.labourNow(); g.setCasual(lab.need > lab.supply ? Math.ceil((lab.need - lab.supply) / 0.95) : 0);
+    const R = g.advance(); settle();
+    for (const id of R.events) { const e = EVENTS.find(x => x.id === id), n = e.choices ? e.choices(g).length : 1; g.resolveEvent(id, id === 'lxban' ? 0 : n - 1); settle(); }
+    assert.equal(g.S.over, false, `still trading in month ${i}`); raw.push(g.appraisal().grade); const G = goalState(g); smooth.push(G.rated ? G.grade : null); }
+  assert.ok(smooth.slice(0, 10).every(x => x === null), 'no letter until there is a year to average');
+  assert.ok(smooth.slice(11).every(x => x), 'a letter every month after that');
+  assert.match(goalState(g).label, /^Rating so far /); assert.match(goalState(g).why, /average net worth over the last twelve months/);
+  const changes = a => a.filter((x, i) => i && a[i - 1] && x !== a[i - 1]).length;
+  assert.ok(changes(smooth) <= changes(raw) / 2, `the banner changed ${changes(smooth)} times, the raw figure ${changes(raw)}`);
+  // The same sum as the ending, on the averaged figure; and the final appraisal itself is untouched.
+  const R = g.ratingSoFar(), h = g.S.hist.slice(-12), avg = h.reduce((s, x) => s + x.nw, 0) / 12;
+  assert.equal(R.grade, g.appraisal({ nw: avg }).grade);
+  g.S.over = true; g.S.ended = 'complete'; assert.equal(goalState(g).grade, g.appraisal().grade);
 });
 test('the goal turns to warning, trouble and loss with the real numbers', () => {
   const g = Game.create(7);

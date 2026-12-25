@@ -6,9 +6,10 @@
 //                 { kd: 'month-done', state, report }  the month has been played and its cards answered
 //                 { kd: 'state', state }               the player changed something (orders, sales)
 //                 { kd: 'exit' }                       "Back to the map"
-//   hub -> page   { oz: 'init', state }                the station to play (a linked save)
+//   hub -> page   { oz: 'init', state, economy? }      the station to play (a linked save)
 //                 { oz: 'month', economy }             go ahead, with the economy for the month
-//                 { oz: 'blocked', reason }            not yet: a decision is owed on the map
+//                 { oz: 'economy', economy }           (optional) the economy of the month now on the map
+//                 { oz: 'blocked', reason, economy? }  not yet: a decision is owed on the map
 import { loadStation, LINK_VERSION } from './adapter.js';
 
 const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -23,7 +24,10 @@ if (on) {
   window.addEventListener('message', e => {
     if (e.source !== window.parent) return;
     const d = e.data; if (!d || typeof d !== 'object' || !d.oz) return;
-    if (d.oz === 'init' && onInit) { const f = onInit; onInit = null; f(d.state); }
+    if (d.oz === 'init' && onInit) { const f = onInit; onInit = null; f(d.state, d.economy); }
+    else if (d.oz === 'economy') show(d.economy);
+    else if (d.oz === 'month' && !waiting) { if (peeking) { peeking = false; show(d.economy); } }
+    else if (d.oz === 'blocked' && !waiting) { if (peeking) { peeking = false; show(d.economy || fromMap()); } }
     else if (d.oz === 'month' && waiting) { const w = waiting; waiting = null; w({ ok: true, economy: d.economy }); }
     else if (d.oz === 'blocked' && waiting) { const w = waiting; waiting = null; w({ ok: false, reason: d.reason }); }
   });
@@ -31,7 +35,22 @@ if (on) {
 
 /** Ask the hub for the station to play. Resolves with a LinkedGame. */
 export function fetchFarm() {
-  return new Promise(res => { onInit = S => res(loadStation(S)); send({ kd: 'ready' }); });
+  return new Promise(res => { onInit = (S, eco) => { const g = loadStation(S); if (eco) g.previewEconomy(eco); res(g); }; send({ kd: 'ready' }); });
+}
+// The cash rate, inflation and dollar on the station's screen are the map's for the month about to be played. The
+// station only receives a month's economy when the month is granted, so between months it asks for a look: the same
+// 'month-request', whose answer is only shown, not played. (The hub answers it without changing anything. If a
+// decision is owed on the map the answer is 'blocked', which carries no economy unless the hub adds one; on the
+// same site the station can still read the three figures the hub's own bar shows.)
+let peeking = false, viewOf = null;
+const fromMap = () => { try { const s = window.parent.hub.game.snap, n = s.national; return typeof n.cash === 'number' ? { date: s.date, cash: n.cash, cpi: n.cpi, aud: n.aud } : null; } catch { return null; } };
+const show = eco => { const v = viewOf; if (!v || !eco) return; const g = v.game(); if (g.linked && g.previewEconomy(eco)) v.redraw(); };
+/** Bring the station's cash rate, inflation and dollar up to the month on the map. `game()` returns the game now on screen. */
+export function preview(game, redraw) {
+  if (!on) return;
+  viewOf = { game, redraw };
+  if (waiting || midMonth(game())) return;
+  peeking = true; send({ kd: 'month-request', date: game().nextDate, look: true });
 }
 /** Has the hub already cleared this month? */
 export const cleared = game => granted === game.nextDate;

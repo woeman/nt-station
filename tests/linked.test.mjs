@@ -105,3 +105,21 @@ test('describe() works before the first month and after', () => {
   const d0 = describe(st); assert.equal(d0.date, '2027-03'); assert.ok(d0.stock.head > 20000 && d0.km2 > 8000 && d0.waters > 30);
   run(st, 2, 5); const d = describe(st); assert.equal(d.stock.kind, 'cattle'); assert.ok(d.prices.boat > 1 && d.feedMonths > 0);
 });
+
+test('looking at the coming month\'s economy matches the map and does not change the month', () => {
+  const a = openStation({ seed: 5, economy: eco(2) }), b = openStation({ seed: 5, economy: eco(2) });
+  run(a, 2, 3); run(b, 2, 3);
+  const next = eco(5, { cash: 4.85, cpi: 3.9, aud: 0.71 });
+  assert.equal(a.previewEconomy(eco(6, { cash: 9 })), false, 'an economy for another month is ignored'); assert.equal(a.S.macro.cash, 4.35);
+  assert.equal(a.previewEconomy(next), true);
+  assert.equal(a.S.macro.cash, 4.85); assert.equal(a.S.macro.infl, 3.9); assert.equal(a.S.macro.fx, 0.71);
+  assert.equal(a.previewEconomy(next), false, 'nothing moves the second time');
+  // It survives the trip to the hub and back as plain JSON, and the month then plays exactly as it would have:
+  // same books, and the report still says the Reserve Bank moved. (Played by hand: a sale the manager makes before
+  // the month runs is priced at the dollar on screen.)
+  const back = loadStation(JSON.parse(JSON.stringify(a.S)));
+  stepStation(back, next, { autopilot: false }); stepStation(b, next, { autopilot: false });
+  assert.equal(back.S.link.prev, undefined);
+  assert.equal(hash(back.S), hash(b.S), 'looking first does not change the month');
+  assert.ok(back.report.news.some(t => /Reserve Bank raised the cash rate to 4\.85%/.test(t)), 'the rise is still reported');
+});

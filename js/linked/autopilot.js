@@ -38,6 +38,14 @@ export function pilotBefore(g) {
   const lab = g.labourNow();
   g.setCasual(lab.need > lab.supply ? Math.ceil((lab.need - lab.supply) / 0.95) : 0);
 
+  // Cash. Sales stop from November to March while the wages and the bore run do not, so the overdraft is deepest
+  // late in the wet. When most of it is used the manager asks the bank for a term loan, as a player is told to,
+  // rather than waiting for the bank to step in. (The bank grants only two emergency loans at a time.)
+  if (S.cash < -S.odLimit * 0.6) {
+    const need = Math.ceil((-S.cash + 250000) / 250000) * 250000;
+    if (g.bankCheck(need).ok) g.borrow(need, 5, 'Working capital loan');
+  }
+
   if (m === 6 && S.ledger.prev) {
     // Each July the owners draw most of last year's profit, and take anything far beyond the buffer off the place.
     // Without this a station left to itself for decades piles up cash no real station keeps.

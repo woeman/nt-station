@@ -28,7 +28,7 @@ export const EVENTS = [
   {
     id: 'annual', forced: true, from: 'Your accountant, Priya', title: 'The books are closed for the year',
     concepts: ['closing-entries', 'three-statements'],
-    body: g => { const y = g.S.ledger.prev; return `${y.fy} is done. Net profit after tax was ${$(y.is.np)} on revenue of ${$(y.is.rev)}. Operating cash flow was ${$(y.cf.opT)}. You turned off ${n0(y.sold)} head. Tax for the year is ${$(y.tax)}, due in December${y.lossCF > 0 ? `, and you carry ${$(y.lossCF)} of tax losses forward` : ''}. Return on assets came in at ${(y.ratios.roa * 100).toFixed(1)}%.`; },
+    body: g => { const y = g.S.ledger.prev; return `${y.fy} is done. Net profit after tax was ${$(y.is.np)} on revenue of ${$(y.is.rev)}. Operating cash flow was ${$(y.cf.opT)}. You turned off ${n0(y.sold)} head. Tax for the year is ${$(y.tax)}, due in December${y.lossCF > 0 ? `, and you carry ${$(y.lossCF)} of tax losses forward` : ''}.${y.tax > 0 && y.is.pbt < y.taxable - 1 ? ` Tax is worked out on taxable income of ${$(y.taxable)}, not on the profit, because the herd is taxed as it is sold rather than as it grows. The annual report shows the working.` : ''} Return on assets came in at ${(y.ratios.roa * 100).toFixed(1)}%.`; },
     choices: () => [{ label: 'Open the annual report', act: () => 'open:annual' }, { label: 'Later' }],
   },
   {
@@ -45,10 +45,14 @@ export const EVENTS = [
     id: 'covenant', forced: true, from: 'Diane Kowalski, Rural Bank', title: 'The bank is worried',
     concepts: ['covenants', 'leverage', 'credit-assessment'],
     body: g => `Your equity ratio has slipped to ${(g.equityRatio() * 100).toFixed(0)}%, under our 50% covenant. If it falls below 35% we will appoint receivers. I need to see a plan to reduce debt or rebuild equity.`,
-    choices: g => [
-      { label: 'Sell 1,500 breeders and put it against the loan', sub: g.roadsOpen() ? `Raises about ${$(1500 * g.netHead('south', 'culls'))}` : 'The roads are cut, so nothing can be sold until they dry', act: g => { const before = g.S.cash; const r = g.destock('culls', 1500, 'south'); if (r) return r; g.repay('mortgage', Math.max(0, g.S.cash - before)); } },
-      { label: 'Tell Diane you\'ll trade out of it', sub: 'No change. Risky if the season turns.' },
-    ],
+    // Only what can really be sold is offered: the last 500 breeders stay, and nothing leaves while the roads are cut.
+    choices: g => {
+      const n = g.roadsOpen() ? Math.min(1500, g.S.herd.breeders - 500) : 0;
+      return [
+        ...(n >= 100 ? [{ label: `Sell ${n.toLocaleString('en-AU')} breeders and put it against the loan`, sub: `Raises about ${$(n * g.netHead('south', 'culls'))} after freight`, act: g => { const before = g.S.cash; const r = g.destock('culls', n, 'south'); if (r) return r; g.repay('mortgage', Math.max(0, g.S.cash - before)); } }] : []),
+        { label: 'Tell Diane you\'ll trade out of it', sub: n >= 100 ? 'No change. Risky if the season turns.' : g.roadsOpen() ? 'The herd is down to its last breeders, so there are no cows to sell. Risky if the season turns.' : 'The roads are cut, so no cattle can be sold until they dry. Risky if the season turns.' },
+      ];
+    },
   },
   {
     id: 'lxban', once: true, w: 0.9, when: (g, m) => g.S.t > 12 && [4, 5, 6].includes(m), from: 'Rural Wire', title: 'Live export suspended',

@@ -401,6 +401,12 @@ table.fin tr.gt td { font: 600 1rem var(--f-serif); border-bottom: 3px double va
 .choice span { font-size: 0.86rem; color: var(--p-ink2); }
 .concepts { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--p-rule); font: 600 0.64rem var(--f-sans); letter-spacing: 0.13em; text-transform: uppercase; color: var(--p-ink3); }
 .concepts > div { letter-spacing: 0; text-transform: none; font-weight: 400; }
+.concept-note { margin-top: 6px; padding: 10px 12px; border-left: 3px solid var(--c-earth); background: rgba(255, 250, 235, 0.45); font: 0.92rem/1.5 var(--f-serif); color: var(--p-ink2); }
+.concept-note b { display: block; font: 600 0.95rem var(--f-sans); color: var(--p-ink); margin-bottom: 2px; }
+.concept-note p { margin: 4px 0 0; }
+.concept-note .here { font-style: italic; }
+.concept-note .kept { font: 0.8rem var(--f-sans); color: var(--p-ink3); }
+.chip[aria-expanded="true"] { border-color: var(--c-earth); background: rgba(255, 250, 235, 0.7); }
 .report .big { font: 400 3.4rem/0.95 var(--f-display); }
 .rep-items { margin: 10px 0 4px; }
 .rep-items .row { font-size: 0.92rem; }
