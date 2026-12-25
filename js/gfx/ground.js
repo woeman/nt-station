@@ -1,6 +1,6 @@
 // The land itself: terrain shading with red roads worn into it, paddock soil, water, and scattered ground cover.
 import * as THREE from 'three';
-import { NOISE, GROUND, WU, patch, rng } from './shaderlib.js';
+import { NOISE, NZ, GROUND, WU, patch, rng } from './shaderlib.js';
 import { PAD_GEO, CREEK, ROAD, TRACKS, YARD, DAM, outbackAt, heightAt, distPoly, smooth, lerp, inAnyPad, inQuad, nearRoad, inYard, inBuilding, FIRE_TRAIL } from './layout.js';
 
 const WP_V = `vec4 wPos4 = vec4(transformed, 1.0);
@@ -181,7 +181,7 @@ export function waterMaterial(skyU, round = false) {
         #include <fog_fragment>
       }`,
   });
-  Object.assign(m.uniforms, { top: skyU.top, hor: skyU.hor, sunDir: skyU.sunDir, sunCol: skyU.sunCol, time: WU.uTime, uWindW: WU.uWind });
+  Object.assign(m.uniforms, { top: skyU.top, hor: skyU.hor, sunDir: skyU.sunDir, sunCol: skyU.sunCol, time: WU.uTime, uWindW: WU.uWind, uNz: NZ });
   return m;
 }
 
@@ -276,7 +276,7 @@ export function groundCover(low, scene) {
     tus.push([x, z, 0.8 + r() * 0.9, 0.8 + r() * 0.5, 0, 0.75 + r() * 0.45]);
   }
   const tg = [tussockGeo(1, 14, 1, 0.5), tussockGeo(2, 10, 1.3, 0.35), tussockGeo(3, 18, 0.7, 0.7)];
-  [0, 1].forEach(k => { place(tg[k], grassMat, tus.filter((_, i) => i % 3 === k)).userData.scar = 'grass'; });
+  out.tussocks = [0, 1].map(k => { const im = place(tg[k], grassMat, tus.filter((_, i) => i % 3 === k)); im.userData.scar = 'grass'; return im; });
   // The third set stands as photo cards (js/gfx/photos.js); model() builds them the old way if the photo never arrives.
   out.tuft = { list: tus.filter((_, i) => i % 3 === 2), model: () => { place(tg[2], grassMat, out.tuft.list).userData.scar = 'grass'; } };
   // Reeds along the creek.

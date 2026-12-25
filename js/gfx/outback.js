@@ -7,7 +7,7 @@ import { rng, patch } from './shaderlib.js';
 import { CREEK, outbackAt, heightAt, distPoly, lerp } from './layout.js';
 import { mergeGeos, tintGeo } from './ground.js';
 import { gumGeometry } from './trees.js';
-import { hipRoof, gableRoof, mBox } from './buildings.js';
+import { hipRoof, gableRoof, mBox, bakeStatic, bakeLoose } from './buildings.js';
 import * as TX from './textures.js';
 import { SITES, FIRE_TRAIL } from './sites.js';
 
@@ -96,6 +96,7 @@ export const OutbackMethods = {
     M.rust.map.repeat.set(0.6, 0.6); M.iron.map.repeat.set(0.6, 0.6);
     const group = (x, z, ry = 0) => { const g = new THREE.Group(); g.position.set(x, heightAt(x, z), z); g.rotation.y = ry; this.scene.add(g); return g; };
     const part = (geo, mat, x, y, z, g, o = {}) => this.add(geo, 0, x, y, z, { material: mat, rx: o.rx, ry: o.ry, rz: o.rz, cast: o.cast }, g);
+    const from = this.scene.children.length;
 
     // The homestead, facing the track. Silvered weatherboards, a rusted hipped roof with sheets lifting, a sagging verandah.
     const [hx, hz] = RUINS.homestead, h = this.ruinHome = group(hx, hz, -Math.PI / 2 + 0.08);
@@ -162,6 +163,9 @@ export const OutbackMethods = {
     }
     const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
     this.scene.add(new THREE.LineSegments(wg, this.lineMat(0x3a3430, 0.6)));
+    // Nothing here moves: each ruin becomes a handful of meshes (one per material) instead of one per board.
+    for (const g of [h, w, y, u]) bakeStatic(g);
+    bakeLoose(this.scene, from);
   },
 };
 const up = () => new THREE.Vector3(0, 1, 0);
