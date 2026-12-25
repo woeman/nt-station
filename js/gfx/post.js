@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 class MSAAScenePass extends Pass {
   constructor(scene, camera, samples) {
@@ -25,7 +26,7 @@ class MSAAScenePass extends Pass {
 }
 export function makeComposer(renderer, scene, camera) {
   const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
-  c.addPass(new MSAAScenePass(scene, camera, 4));
+  const scenePass = new MSAAScenePass(scene, camera, 4); c.addPass(scenePass);
   // Bloom only for genuinely bright things (sun on water, lit windows, embers), and gently.
   const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.12, 0.42, 0.97); c.addPass(bloom);
   c.addPass(new OutputPass());
@@ -63,5 +64,10 @@ export function makeComposer(renderer, scene, camera) {
         float gr = fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453); g += (gr - 0.5) * 0.018;
         gl_FragColor = vec4(mix(c, clamp(g, 0.0, 1.0), uAmt), 1.0); }` });
   c.addPass(grade);
-  return { composer: c, bloom, grade };
+  // Edge smoothing, two ways. Four samples a pixel in the scene target is the sharp one, and on a laptop's
+  // built-in graphics it is a third of the whole frame. The light one smooths the finished picture instead,
+  // for well under a millisecond; lines a pixel wide (fence wire, power lines) come out a little softer.
+  const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; fxaa.setSize = (w, h) => fxaa.uniforms.resolution.value.set(1 / w, 1 / h); c.addPass(fxaa);
+  const smoothing = (light) => { if (fxaa.enabled === light) return; fxaa.enabled = light; scenePass.rt.samples = light ? 0 : 4; scenePass.rt.dispose(); };
+  return { composer: c, bloom, grade, smoothing };
 }

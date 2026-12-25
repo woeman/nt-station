@@ -1,13 +1,13 @@
 // Sky dome: gradient, sun and halo, painted cumulus lit by the sun, a moon at night.
 import * as THREE from 'three';
-import { NOISE } from './shaderlib.js';
+import { NOISE, NZ } from './shaderlib.js';
 
 export function makeSky() {
   const u = {
     top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color() },
     glow: { value: 1 }, time: { value: 0 }, cover: { value: 0.3 }, cloudLit: { value: new THREE.Color('#fff4e2') }, cloudDark: { value: new THREE.Color('#8d8f99') },
     towers: { value: 0 }, shafts: { value: 0 }, burn: { value: 0 }, humid: { value: 0 }, hazeCol: { value: new THREE.Color('#d9dcd6') }, smokeCol: { value: new THREE.Color('#8a7767') },
-    night: { value: 0 }, moonDir: { value: new THREE.Vector3(-0.4, 0.5, 0.6).normalize() },
+    night: { value: 0 }, moonDir: { value: new THREE.Vector3(-0.4, 0.5, 0.6).normalize() }, uNz: NZ,
   };
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: u,

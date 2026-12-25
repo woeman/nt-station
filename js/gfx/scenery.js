@@ -5,6 +5,7 @@
 // stone with lichen and greens the understorey. Emus come in closer to the farm when the country dries out.
 // Nothing here touches the simulation; placement uses fixed seeds.
 import * as THREE from 'three';
+import { lighten } from './lod.js';
 import { rng, patch } from './shaderlib.js';
 import { CREEK, DAM, outbackAt, heightAt, distPoly, inAnyPad, nearRoad, inYard, inBuilding } from './layout.js';
 import { mergeGeos, tintGeo, tussockGeo } from './ground.js';
@@ -108,7 +109,9 @@ export const SceneryMethods = {
       b.forEach(([x, z, s, lift, t], i) => { q.setFromEuler(new THREE.Euler((t - 0.5) * 0.3, t * 6.28, (hash(x, z, 1, 2) - 0.5) * 0.3)); m4.compose(v.set(x, heightAt(x, z) + lift - s * 0.18, z), q, sc.set(s * (0.85 + t * 0.3), s * (0.8 + hash(x, 1, z, 3) * 0.35), s)); im.setMatrixAt(i, m4); });
       im.castShadow = shadow; im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); return im;
     }).filter(Boolean);
-    this.torMeshes = placeRocks(granite, tors, !low); placeRocks(sandstone, red, false); placeRocks([boulderGeo(61, '#7c4a34', '#9a5f41', 0), boulderGeo(67, '#6e4636', '#8a5843', 0)], gibber, false);
+    this.torMeshes = placeRocks(granite, tors, !low); this.breakawayMeshes = placeRocks(sandstone, red, false);
+    // The gibber is thousands of stones the size of a fist: a few flat faces each is all anyone can see of them.
+    placeRocks([boulderGeo(61, '#7c4a34', '#9a5f41', 0), boulderGeo(67, '#6e4636', '#8a5843', 0)].map(g => lighten(g, 3)), gibber, false);
     Object.assign(this.sceneryCounts, { boulders: tors.length, breakaway: red.length, gibber: gibber.length });
 
     // ---------- Grass and understorey out to the hills ----------
@@ -133,7 +136,7 @@ export const SceneryMethods = {
     tg.forEach((g, gi) => {
       const b = tus.filter((_, i) => i % 2 === gi), im = new THREE.InstancedMesh(g, grassMat, b.length); im.userData.scar = 'grass';
       b.forEach(([x, z, s], i) => { q.setFromAxisAngle(up, hash(x, z, 0, 9) * 6.28); m4.compose(v.set(x, heightAt(x, z) - 0.05, z), q, sc.set(s, s * (0.8 + hash(z, x, 1, 4) * 0.5), s)); im.setMatrixAt(i, m4); });
-      im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im);
+      im.receiveShadow = true; im.computeBoundingSphere(); this.scene.add(im); (this.farTussocks ||= []).push(im);
     });
     // Understorey: wattle and young gum clumps in the timbered country, and along the creek beyond the farm.
     const shrubs = [];

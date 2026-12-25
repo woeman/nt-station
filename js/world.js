@@ -4,12 +4,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeComposer } from './gfx/post.js';
 import { COSMETICS } from './data.js';
-import { WU, NOISE, rng } from './gfx/shaderlib.js';
+import { WU, NOISE, NZ, rng } from './gfx/shaderlib.js';
 import { makeSky } from './gfx/sky.js';
 import * as TX from './gfx/textures.js';
 import { gumGeometry, treeMaterials, shrubGeometry } from './gfx/trees.js';
 import { terrainMesh, paddockMaterial, waterMaterial, groundCover, mergeGeos, tintGeo, tussockGeo, shrubGeo } from './gfx/ground.js';
-import { BuildingMethods } from './gfx/buildings.js';
+import { BuildingMethods, bakeLoose } from './gfx/buildings.js';
 import { StationMethods } from './gfx/station.js';
 import { FaunaMethods } from './gfx/fauna.js';
 import { AtmosMethods } from './gfx/atmos.js';
@@ -22,6 +22,7 @@ import { ModelMethods } from './gfx/models.js';
 import { MomentMethods } from './gfx/moments.js';
 import { WildlifeMethods } from './gfx/wildlife.js';
 import { PhotoMethods } from './gfx/photos.js';
+import { ScatterLod, lighten, thin } from './gfx/lod.js';
 import { PAD_GEO, PAD_LAND, CREEK, ROAD, TURKEY_NEST, outbackAt, creekWater, heightAt, lerp, smooth, distPoly, bilin, inAnyPad, inQuad, nearRoad, inYard, inBuilding } from './gfx/layout.js';
 export { PAD_GEO, heightAt };
 // A stable 0..1 hash of a position, for thinning scenery without touching any random stream.
@@ -83,13 +84,14 @@ export class World {
     this.phase = { towers: 0, humid: 0, shafts: 0, wetGround: 0, flood: 0, burn: 0, gold: 0 }; this.phaseT = null; this.restRain = 0;
     this.jobs = []; this.pads = {}; this.cattle = []; this.focusAnim = null; this.onPick = null; this.onHover = null;
     this.mats = {};
-    if (!low) { const pp = makeComposer(R, this.scene, this.camera); this.composer = pp.composer; this.bloom = pp.bloom; this.grade = pp.grade; }
+    if (!low) { const pp = makeComposer(R, this.scene, this.camera); this.composer = pp.composer; this.bloom = pp.bloom; this.grade = pp.grade; this.smoothing = pp.smoothing; }
     this.timings = {}; const T0 = performance.now(); let tp = T0;
     const step = (name, f) => { f(); const t = performance.now(); this.timings[name] = Math.round(t - tp); tp = t; };
     step('lights', () => this.buildLights()); step('sky', () => this.buildSky()); step('terrain', () => this.buildTerrain()); step('water', () => this.buildWater()); step('roads', () => this.buildRoads());
     step('paddocks', () => this.buildPaddocks()); step('trees', () => this.buildTrees()); step('yard', () => this.buildYard()); step('station', () => this.buildStation()); step('fences', () => this.buildFences());
     step('animals', () => { this.buildCattle(); this.buildRoos(); this.buildVehicles(); this.buildWeather(); this.buildBirds(); }); step('cosmetics', () => this.buildCosmetics()); step('moments', () => { this.buildDogs(); this.buildPassers(); });
     step('cover', () => { this.cover = groundCover(low, this.scene); this.buildScrub(this.cover.scrub); this.buildCountry(); }); step('outback', () => this.buildOutback()); step('scenery', () => this.buildScenery()); step('sites', () => this.buildSites()); step('atmos', () => { this.buildAtmos(); this.buildWeatherMoods(); });
+    step('detail', () => this.buildLod());
     // Sculpted models replace their procedural stand-ins as they load; the world is complete without them.
     this.modelsReady = this.loadModels();
     // Photo textures take over from the painted stand-ins as they load (js/gfx/photos.js).
@@ -120,7 +122,8 @@ export class World {
   buildLights() {
     this.hemi = new THREE.HemisphereLight(0xbfd4e6, 0x8a7350, 0.6); this.scene.add(this.hemi);
     const s = this.sun = new THREE.DirectionalLight(0xffe2b0, 2.6);
-    s.castShadow = true; const sm = this.low ? 1024 : 2048; // 4096 on a desktop cost a quarter of each frame for edges nobody could tell apart s.shadow.mapSize.set(sm, sm);
+    // 4096 on a desktop cost a quarter of each frame for edges nobody could tell apart.
+    s.castShadow = true; const sm = this.low ? 1024 : 2048; s.shadow.mapSize.set(sm, sm);
     const sc = s.shadow.camera; sc.left = -280; sc.right = 280; sc.top = 280; sc.bottom = -280; sc.near = 10; sc.far = 1500;
     s.shadow.bias = -0.0006; s.shadow.normalBias = this.low ? 2.2 : 1.1; s.shadow.radius = 2;
     this.scene.add(s); this.scene.add(s.target);
@@ -179,12 +182,13 @@ export class World {
   }
 
   buildRoads() {
-    const M = this.mat('#5c4a3a');
+    const M = this.mat('#5c4a3a'), from = this.scene.children.length;
     // Timber bridge over the creek.
     const by = heightAt(2, 236) + 0.9, tim = this.bridgeMat = new THREE.MeshStandardMaterial({ map: TX.timber(15, '#776350'), roughness: 0.9 });
     tim.map.repeat.set(2, 4);
     this.add(new THREE.BoxGeometry(8.5, 0.45, 18), 0, 2, by, 236, { material: tim });
     for (const s of [-1, 1]) { this.add(new THREE.BoxGeometry(0.25, 0.25, 18), 0, 2 + s * 4.1, by + 0.95, 236, { material: tim }); for (let i = 0; i < 6; i++) this.add(new THREE.BoxGeometry(0.25, 1.1, 0.25), 0, 2 + s * 4.1, by + 0.5, 228 + i * 3.2, { material: tim }); for (const z of [230, 242]) this.add(new THREE.CylinderGeometry(0.3, 0.3, 4.5, 6), '#4d3f33', 2 + s * 3.2, by - 2.4, z); }
+    bakeLoose(this.scene, from); // the bridge timbers: one mesh instead of a dozen
   }
 
   makeTexture(kind) {
@@ -223,7 +227,7 @@ export class World {
   grassMaterial(pd) {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86, side: THREE.DoubleSide });
     m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, { uTime: WU.uTime, uWind: WU.uWind, uCloud: WU.uCloud }, pd.uni);
+      Object.assign(sh.uniforms, { uTime: WU.uTime, uWind: WU.uWind, uCloud: WU.uCloud, uNz: NZ }, pd.uni);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + GRASS_VS).replace('#include <begin_vertex>', GRASS_BEGIN);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + NOISE + '\nuniform vec3 uStem, uHead; uniform float uCloud, uTime; varying float vTop; varying vec3 vWP;').replace('#include <color_fragment>',
         `#include <color_fragment>
@@ -359,6 +363,24 @@ export class World {
   }
 
   // ---------- Trees: coolibahs along the creek, a few shade trees round the homestead, lancewood and bullwaddy
+  // ---------- Detail by distance (gfx/lod.js) ----------
+  // The scattered things that are many, small and far: full detail near the camera, a light stand-in beyond.
+  // Distances are set so the change happens while each thing is still only a few dozen pixels tall.
+  buildLod() {
+    const L = this.lod = new ScatterLod();
+    const blob = cells => g => lighten(g, cells);
+    for (const im of this.saltbushMeshes || []) L.add(im, { dist: 70, far: blob(4) });
+    for (const im of this.torMeshes || []) L.add(im, { dist: 150, far: blob(6) });
+    for (const im of this.breakawayMeshes || []) L.add(im, { dist: 220, far: blob(5) });
+    for (const im of this.redgumMeshes || []) {
+      L.add(im, { dist: 320, far: blob(16) });
+      if (im.userData.leaves) L.add(im.userData.leaves, { dist: 320, far: g => thin(g, 2, 2, 1.4) });
+    }
+    for (const im of (this.cover?.tussocks || []).concat(this.farTussocks || [])) L.add(im, { dist: 150, far: g => thin(g, 4, 2, 1.5) });
+    if (this.rooMesh) L.add(this.rooMesh, { dist: 140, far: blob(7), moving: true });
+    if (this.emuMesh) L.add(this.emuMesh, { dist: 140, far: blob(7), moving: true });
+  }
+
   // scrub in Bullwaddy paddock, and thin timber far out. The downs themselves are open grass. ----------
   buildTrees() {
     const r = rng(42);
@@ -610,9 +632,19 @@ export class World {
     // Re-light the environment from the sky when the light has changed (at most a few times a second).
     if (this.envDirty && T - this.envT > (this.low ? 1.2 : 0.3)) { this.envDirty = false; this.envT = T; this.updateEnv(); }
     if (this.grade) this.grade.uniforms.uSeed.value = (T * 60) % 97;
+    this.lod.update(this.camera);
+    this.shadowTick();
     if (this.composer) this.composer.render(); else this.renderer.render(this.scene, this.camera);
     this.adapt(raw);
     if (this.onFrame) this.onFrame();
+  }
+  // The shadow map is redrawn on every second frame. Nearly everything that casts a shadow stands still, and the
+  // few things that move (sheep, the ute, leaves in the wind) move too little in a sixtieth of a second for a
+  // shadow one frame old to show. While the month plays the sun is sweeping the sky, so every frame is drawn.
+  shadowTick(force = false) {
+    const sm = this.renderer.shadowMap; sm.autoUpdate = false;
+    this._shadowOdd = !this._shadowOdd;
+    if (force || this.anim || this._shadowOdd || !this.sun.shadow.map) sm.needsUpdate = true;
   }
   // If the first seconds run slowly, step the cost down: resolution first, then bloom and shadow detail. A
   // desktop settles once it runs well. A phone or tablet keeps watching (they slow down as they warm up) and
@@ -623,14 +655,16 @@ export class World {
     P.n++; P.t += raw; if (P.n < (this.touch ? 120 : 90)) return;
     const avg = P.t / P.n; P.n = 0; P.t = 0;
     if (!this.touch) {
-      // A desktop or laptop: aim for a steady 45 frames a second or better. Resolution first, then bloom and
-      // shadow detail, then the post-processing. Each step waits for the next 90 frames to judge it.
+      // A desktop or laptop: aim for a steady 45 frames a second or better. Resolution first, then the light
+      // edge smoothing (the largest single saving, and the colour grade and glow stay), then shadow detail.
+      // The post-processing itself is kept: measured on a laptop it is about a millisecond of the frame.
+      // Each step waits for the next 90 frames to judge it.
       if (P.stage > 3) return;
       if (avg < 0.022) { P.stage = 4; return; }
       P.stage++;
       if (P.stage === 1) { if (this.renderer.getPixelRatio() > 1) { this.renderer.setPixelRatio(1); this.resize(); } else P.stage++; }
-      if (P.stage === 2) { this.lighten(1024); return; }
-      if (P.stage === 3 && this.composer) { this.composer.dispose?.(); this.composer = null; this.bloom = null; }
+      if (P.stage === 2) { if (this.smoothing && this.composer) this.smoothing(true); else P.stage++; }
+      if (P.stage === 3) this.lighten(1024);
       this.perfStage = P.stage;
       return;
     }
@@ -644,7 +678,7 @@ export class World {
   }
   lighten(shadow) {
     if (this.bloom) this.bloom.enabled = false;
-    if (this.sun.shadow.mapSize.x > shadow) { this.sun.shadow.mapSize.set(shadow, shadow); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
+    if (this.sun.shadow.mapSize.x > shadow) { this.sun.shadow.mapSize.set(shadow, shadow); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } this.renderer.shadowMap.needsUpdate = true; }
   }
   emitDust(x, y, z, dt, n = 6) {
     this.dust.visible = true;

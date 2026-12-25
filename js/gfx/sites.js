@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { rng } from './shaderlib.js';
 import { heightAt, lerp, distPoly, CREEK, FIRE_TRAIL, CROSSING_TRACK } from './layout.js';
+import { bakeStatic, bakeLoose } from './buildings.js';
 import * as TX from './textures.js';
 
 // The fire trail runs east-west just north of the top paddocks; the crossing track runs west across the creek.
@@ -21,6 +22,7 @@ export const SiteMethods = {
       rust: new THREE.MeshStandardMaterial({ color: '#7e4a32', map: TX.corrugation(), roughness: 0.85, metalness: 0.25 }),
     };
     M.iron.map.repeat.set(0.6, 0.6); M.rust.map.repeat.set(0.6, 0.6);
+    const from = this.scene.children.length;
     const G = name => { const g = new THREE.Group(); g.name = name; this.scene.add(g); return g; };
     const put = (geo, mat, x, y, z, g, o = {}) => this.add(geo, 0, x, heightAt(x, z) + y, z, { material: mat, rx: o.rx, ry: o.ry, rz: o.rz, cast: o.cast }, g);
     this.sites = { trail: { blocked: G('trail-blocked'), patched: G('trail-patched'), repaired: G('trail-repaired') }, crossing: { undercut: G('crossing-undercut'), repaired: G('crossing-repaired') } };
@@ -54,6 +56,9 @@ export const SiteMethods = {
     const [gx, gz] = SITES.gauge; put(new THREE.BoxGeometry(0.22, 3, 0.08), M.white, gx, 1.3, gz, this.scene, { rz: 0.12 });
     for (let k = 0; k < 6; k++) put(new THREE.BoxGeometry(0.24, 0.06, 0.1), M.red, gx + 0.02 + k * 0.03, 0.4 + k * 0.45, gz, this.scene, { rz: 0.12 });
 
+    // Each state of each site is still: one mesh per material instead of one per post.
+    for (const g of [T.blocked, T.patched, T.repaired, C.undercut, C.repaired]) bakeStatic(g);
+    bakeLoose(this.scene, from);
     this.setSites({ trail: 'repaired', crossing: 'repaired' });
   },
   setSites({ trail, crossing } = {}) {
