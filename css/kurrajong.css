@@ -682,7 +682,6 @@ img.kd-twin { position: absolute; inset: 0; width: 100%; height: 100%; object-fi
 
 /* ---------- Story mode ---------- */
 /* The District record is part of every station now (js/ui.js, tab_barkly), so its button always shows. */
-#title #storyBtn small { max-width: 26em; }
 /* Conversations: who said what, and the narration between. */
 #encounter .talk p { margin: 0 0 10px; }
 #encounter .talk .narr, #walkCard .narr { font-style: italic; color: var(--p-ink2); }

@@ -222,7 +222,6 @@ function showTitle() {
 function refreshTitleMenu() {
   const sum = savedSummary(), all = Saves.list(), n = all.filter(s => s.S).length, any = all.some(s => s.S || s.autos.length || s.damaged);
   $('#contBtn').classList.toggle('hidden', !sum); $('#contSub').textContent = sum || '';
-  $('#storyBtn')?.classList.add('hidden'); // story mode belonged to Kurrajong Downs; every station here is a classic game
   $('#loadBtn').classList.toggle('hidden', !any); $('#loadSub').textContent = `${n} of ${Saves.SLOTS} slots used`;
   $('#resetBtn').classList.toggle('hidden', !any);
 }

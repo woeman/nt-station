@@ -56,7 +56,7 @@ export function seasonChip(S, m, wx = null) {
   const key = KEY[m], yr = yearRain(S, m), drought = !!(S.mods && S.mods.drought > S.t);
   let sky;
   if (wx && wx.kind === 'dust') sky = 'Dust storm';
-  else if (wx && wx.kind === 'storm') sky = key === 'buildup' ? 'Dry storms, lightning' : 'Monsoon storms';
+  else if (wx && wx.kind === 'storm') sky = key === 'buildup' ? 'Dry storms, lightning' : key === 'wet' ? 'Monsoon storms' : 'Storms about';
   else if (drought) sky = 'Drought declared';
   else if (key === 'wet') sky = last > RAIN_MEAN[(m + 11) % 12] * 1.3 ? 'Big rain, creeks up' : last < RAIN_MEAN[(m + 11) % 12] * 0.45 ? 'The wet is failing' : 'Rain about, grass growing';
   else if (key === 'buildup') sky = 'Humid, clouds towering';

@@ -88,7 +88,7 @@ export function installScenes(UI) {
     const opener = who && CAST[who]?.open ? CAST[who].open[[0, 1, 2][standing(g.S, who) >= 2 ? 0 : standing(g.S, who) <= -2 ? 2 : 1]] : '';
     const head = inst ? `<div class="letterhead"><div class="seal">${sealSvg(inst.seal)}</div><div><div class="org">${esc(inst.name)}</div><div class="dept">${esc(inst.dept)}</div></div></div>` : '';
     const dossier = `${head}<div class="scene"><span>${esc(inst ? 'Correspondence' : e.from)}</span><span>${date}</span></div><h1 id="encTitle">${esc(e.title)}</h1>${opener ? `<p class="opener">${esc(opener)}</p>` : ''}<div class="body">${paras(e.body(g))}</div>${st.why ? `<div class="why"><div class="l">Why it matters</div><p>${esc(st.why)}</p></div>` : ''}${this.factsHtml(st.facts?.(g))}${this.choicesHtml(chs)}${e.concepts?.length ? `<div class="concepts">Concepts in play<div style="margin-top:6px">${this.conceptChips(e.concepts)}</div></div>` : ''}`;
-    const html = `${this.backdrop(st, id)}<div class="stage">${who ? this.whoCol(who, st.expr) : '<div class="who-col"></div>'}<div class="dossier paper">${dossier}</div></div><div class="skiphint">Choose to continue · keys 1 to ${chs.length}</div>`;
+    const html = `${this.backdrop(st, id)}<div class="stage">${who ? this.whoCol(who, st.expr) : '<div class="who-col"></div>'}<div class="dossier paper">${dossier}</div></div><div class="skiphint">${chs.length > 1 ? `Choose to continue · keys 1 to ${chs.length}` : 'Click the button or press 1 to continue'}</div>`;
     this.sound?.cue?.(st.tier === 'major' ? 'major' : 'minor', id);
     this.encOpen(html, { cls: `${st.tier}${inst || !who ? ' inst' : ''}`, focus: st.focus, scene: st.scene, shot: st.shot });
     this.onChoice = i => {

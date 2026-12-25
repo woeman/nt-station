@@ -20,7 +20,7 @@ export const SCHED = {
 
 export const EVENTS = [
   {
-    id: 'outlook', scheduled: true, when: (g, m) => m === 8, from: 'Bureau of Meteorology', title: 'Wet season outlook',
+    id: 'outlook', scheduled: true, when: (g, m) => m === 7, // drawn as August closes, so the card is read on 1 September from: 'Bureau of Meteorology', title: 'Wet season outlook',
     concepts: ['expected-value'],
     body: g => { const f = g.S.climate.forecast; return `The Bureau's first outlook for the coming wet gives a ${Math.round(f.el * 100)}% chance of El Nino (a late, lighter wet) and a ${Math.round(f.la * 100)}% chance of La Nina (an early, heavier one). A firmer call comes in November. Whatever falls between now and March is all the grass you get for a year, so this is the month to decide how many cattle to carry into it. Wet-season rainfall cover is on sale until the end of October.`; },
     choices: () => ok,
@@ -60,8 +60,9 @@ export const EVENTS = [
     fire: g => { const k = 4 + Math.floor(g.rand() * 3); g.S.mods.lxBan = g.S.t + 1 + k; g.S.px.beef.shock -= 0.1; g.S.sched = g.S.sched || []; g.S.sched.push({ t: g.S.t + 1 + k, type: 'banEnds' }); },
     body: g => `After footage of cattle being mistreated in an overseas abattoir went to air, the federal government has suspended all live cattle exports until every animal can be traced to an approved facility. Nobody knows how long it will last. The boats in Darwin are leaving empty. Hundreds of thousands of northern cattle bred for that market now have nowhere to go but east, and the Queensland store market has already fallen. Feeder steers that sit through the wet will be too heavy for the boats by the time they sail again.`,
     choices: () => [
-      { label: 'Switch sale cattle to Queensland now', sub: 'Lower price, more freight, but the grass is saved', act: g => { for (const c of ['steers2', 'heifers2']) if (g.S.sell[c] === 'export') g.S.sell[c] = 'south'; return 'Sale cattle will go east at the next muster.'; } },
-      { label: 'Hold them and wait for the boats', sub: 'They eat grass and get heavier while you wait', act: g => { for (const c of ['steers2', 'heifers2']) if (g.S.sell[c] === 'export') g.S.sell[c] = 'hold'; g.learn('holding-costs'); } },
+      // banOff: the sale policy was moved off the boat because of the suspension, so the to-do list can say when Darwin reopens.
+      { label: 'Switch sale cattle to Queensland now', sub: 'A lower price a kilo, in a market that has already fallen, but the grass is saved', act: g => { for (const c of ['steers2', 'heifers2']) if (g.S.sell[c] === 'export') { g.S.sell[c] = 'south'; g.S.ev.flags.banOff = 1; } return 'Sale cattle will go east at the next muster.'; } },
+      { label: 'Hold them and wait for the boats', sub: 'They eat grass and get heavier while you wait', act: g => { for (const c of ['steers2', 'heifers2']) if (g.S.sell[c] === 'export') { g.S.sell[c] = 'hold'; g.S.ev.flags.banOff = 1; } g.learn('holding-costs'); } },
     ],
   },
   {
@@ -122,7 +123,7 @@ export const EVENTS = [
     concepts: ['lease-buy', 'economies-of-scale', 'leverage'],
     body: g => { const p = g.pad('outstation'), cap = g.capacity(p), price = cap * g.S.macro.landIdx * 1.06; return `The family next door is selling up. Lancewood Outstation is 1,900 square kilometres of downs with nine waters, rated for about ${n0(cap)} adult equivalents. Bare of cattle it should make around ${$(price)}. Or they would lease it to you for three years at ${$(price * 0.04)} a year. More country spreads your camp, your plant and your overheads further, but you would have to find the cattle to stock it.`; },
     choices: g => { const p = g.pad('outstation'), price = g.capacity(p) * g.S.macro.landIdx * 1.06; const chk = g.bankCheck(price, price); return [
-      { label: 'Buy it with a 20-year loan', sub: chk.ok ? `The bank will lend ${$(price)}` : 'The bank would decline this loan', act: g => { const c = g.bankCheck(price, price); if (!c.ok) return 'Diane declined the loan. Your equity or servicing numbers are too thin.'; g.S.loans.push({ id: 'outloan', name: 'Lancewood Outstation loan (20 yr)', bal: price, margin: 2.6, months: 240, kind: 'term' }); g.post('Loan drawn for Lancewood Outstation', [['cash', price], ['loans', -price]], 'fin:draw'); g.post('Purchased the Lancewood Outstation lease, 1,900 sq km', [['land', price], ['cash', -price]], 'inv:assets'); p.owned = true; p.feed = g.capacity(p) * 3; g.learn('book-market'); return 'Lancewood is yours. It is bare of cattle: shift some across, breed up or buy in.'; } },
+      { label: 'Buy it with a 20-year loan', sub: chk.ok ? `The bank will lend ${$(price)}` : `The bank would decline: ${g.bankWhy(chk)}`, act: g => { const c = g.bankCheck(price, price); if (!c.ok) return `Diane declined the loan: ${g.bankWhy(c)}.`; g.S.loans.push({ id: 'outloan', name: 'Lancewood Outstation loan (20 yr)', bal: price, margin: 2.6, months: 240, kind: 'term' }); g.post('Loan drawn for Lancewood Outstation', [['cash', price], ['loans', -price]], 'fin:draw'); g.post('Purchased the Lancewood Outstation lease, 1,900 sq km', [['land', price], ['cash', -price]], 'inv:assets'); p.owned = true; p.feed = g.capacity(p) * 3; g.learn('book-market'); return 'Lancewood is yours. It is bare of cattle: shift some across, breed up or buy in.'; } },
       { label: 'Lease it for three years', sub: `${$(price * 0.04)} a year, no debt`, act: g => { p.leased = true; p.feed = g.capacity(p) * 3; g.S.outLease = { rent: price * 0.04, until: g.S.t + 36 }; return 'The lease is signed. Lancewood is bare of cattle until you shift some in.'; } },
       { label: 'Let it go' },
     ]; },
@@ -221,11 +222,11 @@ export const EVENTS = [
     ],
   },
   {
-    id: 'carbon', once: true, when: g => g.S.t > 12, w: 1, from: 'Clean Energy Regulator', title: 'A savanna burning project',
+    id: 'carbon', once: true, when: g => g.S.t > 12, w: 1, from: 'Tablelands Carbon', title: 'An early burning carbon trial',
     concepts: ['carbon-markets', 'natural-capital', 'externality', 'stakeholders'],
-    body: () => 'Late dry-season wildfires burn hot and release far more greenhouse gas than cool fires lit early in the dry. Under the savanna burning method, a station that shifts its fire to the early dry on scrub, red soil and spinifex country earns carbon credits each June, worth about $34 each. A neighbouring Aboriginal ranger group runs one of the oldest projects in the Territory and has offered to plan and light the burns with your camp. Registration costs $60,000 and commits the lease for 25 years.',
+    body: () => 'Late dry-season wildfires burn hot and release far more greenhouse gas than cool fires lit early in the dry. The government method for savanna fire management pays carbon credits for that shift, but only on country that gets more than 600 mm of rain in an average year. Bullwaddy gets about 430. Tablelands Carbon is running a trial for the drier country: a station that moves its fire to the early dry on scrub, red soil and spinifex country earns credits each June, sold to private buyers for about $34 each. A neighbouring Aboriginal ranger group, with years of early burning behind it, has offered to plan and light the burns with your camp. Joining costs $60,000 and commits the lease for 25 years.',
     choices: () => [
-      { label: 'Register and work with the rangers', sub: '$60,000 now. Income for every paddock burnt early, less for any that burn late.', act: g => { g.pay('Savanna burning project registration and fire mapping', 'xOther', 60000); g.S.carbon = { since: g.S.t }; g.S.rep += 4; } },
+      { label: 'Join the trial and work with the rangers', sub: '$60,000 now. Income for every paddock burnt early, less for any that burn late.', act: g => { g.pay('Early burning carbon trial: joining fee and fire mapping', 'xOther', 60000); g.S.carbon = { since: g.S.t }; g.S.rep += 4; } },
       { label: 'Not now' },
     ],
   },
@@ -284,7 +285,7 @@ export const EVENTS = [
     concepts: ['credit-assessment', 'covenants'],
     body: g => { const c = g.bankCheck(0); return `Time for your yearly review. Equity ratio ${(c.eqr * 100).toFixed(0)}% (we need 50%), debt to lease value ${(c.lvr * 100).toFixed(0)}% (we cap at 60%), interest cover ${c.ic === null ? 'n/a' : c.ic.toFixed(1) + ' times'} (we want 1.5). Your overdraft limit is ${$(g.S.odLimit)}. The wet is coming: no cattle leave and no money arrives until April.`; },
     choices: g => { const c = g.bankCheck(0); return [
-      { label: 'Ask for a bigger overdraft', sub: c.ok ? '+$750,000 limit, $6,000 fee' : 'Unlikely while you miss the bank\'s tests', act: g => { if (!g.bankCheck(0).ok) return 'Diane says no until the numbers improve.'; g.pay('Overdraft facility fee', 'xInt', 6000); g.S.odLimit += 750000; g.learn('working-capital'); return 'Approved. Your overdraft limit is now ' + $(g.S.odLimit) + '.'; } },
+      { label: 'Ask for a bigger overdraft', sub: c.ok ? '+$750,000 limit, $6,000 fee' : `Unlikely: ${g.bankWhy(c)}`, act: g => { { const k = g.bankCheck(0); if (!k.ok) return `Diane says no until the numbers improve: ${g.bankWhy(k)}.`; } g.pay('Overdraft facility fee', 'xInt', 6000); g.S.odLimit += 750000; g.learn('working-capital'); return 'Approved. Your overdraft limit is now ' + $(g.S.odLimit) + '.'; } },
       { label: 'No changes' },
     ]; },
   },

@@ -108,7 +108,7 @@ export class LinkedGame extends Game {
       this.learnAll(['cash-rate', 'inflation']); if (up) this.learn('interest-rate-risk');
     }
     if (Math.abs(M.fx - fx0) > 0.022 && S.t > 0) {
-      this.news(`The Australian dollar ${M.fx > fx0 ? 'jumped' : 'slid'} to US${M.fx.toFixed(3)}, ${M.fx > fx0 ? 'trimming' : 'lifting'} what export cattle are worth in Australian dollars.`); this.learn('exchange-rate');
+      this.news(`The Australian dollar ${M.fx > fx0 ? 'jumped' : 'slid'} to US${(M.fx * 100).toFixed(1)}¢, ${M.fx > fx0 ? 'trimming' : 'lifting'} what export cattle are worth in Australian dollars.`); this.learn('exchange-rate');
     }
     // Lease values follow cattle prices in real terms, so the price level is taken back out here.
     this.landStep(this.usd('beef') / PX_BASE.beef / L.level);
@@ -143,10 +143,10 @@ export class LinkedGame extends Game {
     // The hub's rainfall anomaly for the Barkly runs from -1 (very dry) to +1 (very wet).
     return Math.round(RAIN_MEAN[m] * Math.exp(0.85 * e.rain - 0.06) * Math.exp(0.28 * this.gauss() - 0.04) * (S.mods.dryspell > t ? 0.4 : 1) * (S.mods.wetspell > t ? 1.8 : 1));
   }
-  setEnso() {
-    const S = this.S, e = S.link && S.link.eco; if (!e) return super.setEnso();
+  setEnso(issued) {
+    const S = this.S, e = S.link && S.link.eco; if (!e) return super.setEnso(issued);
     S.climate.enso = ENSO(e.enso);
-    this.makeForecast(false);
+    this.makeForecast(false, issued);
   }
   /** Carry the hub's season, shocks and the state of the Darwin trade into the station before the month runs. */
   beforeMonth() {
