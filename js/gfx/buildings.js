@@ -60,7 +60,7 @@ export function bakeStatic(root) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), byMat = new Map();
   root.traverse(o => {
-    if (o === root || !o.isMesh || o.isInstancedMesh || Array.isArray(o.material)) return;
+    if (o === root || !o.isMesh || o.isInstancedMesh || Array.isArray(o.material) || o.customDepthMaterial) return;
     for (let p = o; p && p !== root; p = p.parent) if (p.userData.dynamic) return;
     const key = o.material.uuid + (o.castShadow ? 's' : 'n');
     if (!byMat.has(key)) byMat.set(key, []); byMat.get(key).push(o);
@@ -74,6 +74,19 @@ export function bakeStatic(root) {
     const mesh = new THREE.Mesh(out, list[0].material); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = true; root.add(mesh);
     for (const o of list) o.parent.remove(o);
   }
+}
+
+// The same for things a builder put straight into the scene one at a time (fence posts, power poles, the planks
+// of a bridge): everything added since `from` that is a plain, still mesh is gathered into one group and merged.
+// A mesh the world keeps hold of to show and hide (the track ribbons) has a material of its own, so it comes
+// through whole; those drawn as a ground overlay are left where they are.
+export function bakeLoose(scene, from) {
+  const loose = scene.children.slice(from).filter(o => o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && !o.material.polygonOffset && !o.userData.dynamic && !o.children.length);
+  if (loose.length < 2) return null;
+  const g = new THREE.Group(); scene.add(g);
+  for (const o of loose) g.attach(o);
+  bakeStatic(g);
+  return g;
 }
 
 export const BuildingMethods = {

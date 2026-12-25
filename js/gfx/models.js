@@ -45,14 +45,22 @@ async function bytesFor(id) {
 // Meshy's low-poly remesh reads as faceted foil on rock and saltbush otherwise.
 function smoothNormals(g) {
   const p = g.attributes.position, idx = g.index.array, acc = new Map(), key = i => `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), own = new Float32Array(p.count * 3);
   for (let t = 0; t < idx.length; t += 3) {
     a.fromBufferAttribute(p, idx[t]); b.fromBufferAttribute(p, idx[t + 1]); c.fromBufferAttribute(p, idx[t + 2]);
     const n = c.sub(b).cross(a.sub(b)); // area-weighted face normal
-    for (let k = 0; k < 3; k++) { const id = key(idx[t + k]); const v = acc.get(id) || acc.set(id, new THREE.Vector3()).get(id); v.add(n); }
+    for (let k = 0; k < 3; k++) { const i = idx[t + k], id = key(i); const v = acc.get(id) || acc.set(id, new THREE.Vector3()).get(id); v.add(n); own[i * 3] = n.x; own[i * 3 + 1] = n.y; own[i * 3 + 2] = n.z; }
   }
-  const out = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) { const v = acc.get(key(i)); if (v) { v.normalize(); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; } }
+  // A leaf or a shard modelled as two faces back to back has normals that cancel to nothing where they meet. A
+  // zero normal cannot be lit: it came out as white sparks on the red gums and the saltbush. Such a vertex keeps
+  // the normal of its own face (or straight up, if it belongs to no face at all).
+  const out = new Float32Array(p.count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const s = acc.get(key(i)); if (s) v.copy(s); else v.set(0, 0, 0);
+    if (v.lengthSq() < 1e-16) v.set(own[i * 3], own[i * 3 + 1], own[i * 3 + 2]);
+    if (v.lengthSq() < 1e-16) v.set(0, 1, 0);
+    v.normalize(); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z;
+  }
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
 }
 
