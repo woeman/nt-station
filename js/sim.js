@@ -46,6 +46,7 @@ const RAIN_START = 20;      // millimetres in a month before grass responds (10 
 const RAIN_EFF = RAIN_MEAN.reduce((s, r) => s + Math.max(0, r - RAIN_START), 0);
 const MUSTER_RATE = 22;     // dollars a square kilometre for helicopters and contract musterers, on open country
 const HEIFER = { heifers1: 1, heifers2: 1 };
+const EMERGENCY_MAX = 2;    // emergency loans the bank will carry at once; after that a blown overdraft means receivers
 
 export function newState(seed, name) {
   const S = {
@@ -102,7 +103,7 @@ export class Game {
   get gameMonths() { return GAME_MONTHS; }
 
   // ---------- Concepts ----------
-  learn(id) { if (!CONCEPTS[id]) { console.warn('unknown concept', id); return; } if (!this.S.concepts[id]) { this.S.concepts[id] = this.S.t; this.S.newConcepts.push(id); } }
+  learn(id) { if (!CONCEPTS[id]) { console.warn('unknown concept', id); return; } if (this.S.concepts[id] === undefined) { this.S.concepts[id] = this.S.t; this.S.newConcepts.push(id); } }
   learnAll(ids) { (ids || []).forEach(i => this.learn(i)); }
   takeNewConcepts() { const n = this.S.newConcepts; this.S.newConcepts = []; return n; }
 
@@ -261,7 +262,13 @@ export class Game {
 
   // ---------- Player actions ----------
   planMuster(id, on = true) { if (on) { const why = this.musterBlock(id); if (why) return why; } this.S.plan.muster[id] = !!on; if (on) this.learnAll(['labour-capacity', 'fixed-variable']); return null; }
-  setSell(cls, ch) { if (!SALE_CLASSES.includes(cls) || !CHANNELS[ch]) return; this.S.sell[cls] = ch; this.learnAll(['price-taker', 'freight-costs']); if (ch === 'export') this.learn('quality'); if (ch === 'hold') this.learn('holding-costs'); }
+  setSell(cls, ch) {
+    if (!SALE_CLASSES.includes(cls) || !CHANNELS[ch]) return;
+    // Moved off the boat while live export is suspended: remembered, so the to-do list can say when Darwin reopens.
+    const S = this.S, banned = S.mods.lxBan > S.t;
+    if (banned && S.sell[cls] === 'export' && ch !== 'export') S.ev.flags.banOff = 1; else if (!banned) delete S.ev.flags.banOff;
+    S.sell[cls] = ch; this.learnAll(['price-taker', 'freight-costs']); if (ch === 'export') this.learn('quality'); if (ch === 'hold') this.learn('holding-costs');
+  }
   setHerd(o) {
     const H = this.S.herd;
     if (o.target != null) { H.target = clamp(Math.round(o.target), 2000, 40000); this.learn('carrying-capacity'); }
@@ -286,10 +293,16 @@ export class Game {
     const S = this.S, H = S.herd, key = cls === 'culls' ? 'breeders' : cls;
     if (!this.roadsOpen()) return 'The roads are cut. Nothing leaves until they dry out.';
     if (ch === 'export' && this.exportShut()) return this.exportShut();
-    n = Math.min(Math.round(n), H[key] - (key === 'breeders' ? 500 : 0)); if (n < 1) return 'There are none to sell.';
+    n = Math.min(Math.round(n), H[key] - (key === 'breeders' ? 500 : 0)); if (n < 1) return key === 'breeders' && H.breeders > 0 ? 'The last 500 breeders cannot be sold.' : 'There are none to sell.';
+    // Nothing is gathered, and nothing charged, for cattle no market would take: none inside the channel's weight
+    // window and no second market for the rest (the same rule sellClass applies).
+    const alt = ch === 'export' ? (this.weight(cls) > 350 ? 'south' : 'hold') : ch === 'meatworks' ? 'south' : 'hold';
+    if (Math.round(n * this.inSpec(ch, cls)) < 1 && alt === 'hold') { const [lo, hi] = CHANNELS[ch].spec; return `${CHANNELS[ch].short} takes cattle from ${lo} to ${hi} kg, and these average ${Math.round(this.weight(cls))} kg. None were sold.`; }
     const gather = n * 14 * S.macro.costIdx * (S.own.yards ? 0.6 : 1);
     this.pay(`Special muster of ${fmt(n)} ${SALE_NAMES[cls].toLowerCase()}`, 'xMuster', gather);
-    const got = this.sellClass(cls, n, ch, null);
+    const cows = H.breeders, got = this.sellClass(cls, n, ch, null);
+    // Cows sold outside the muster take their unborn calves with them.
+    if (key === 'breeders' && cows > 0 && H.inCalf) H.inCalf *= H.breeders / cows;
     this.spreadStock(); this.learnAll(['opportunity-cost', 'sunk-cost']);
     return got > 0 ? null : 'They could not be sold through that channel.';
   }
@@ -336,6 +349,8 @@ export class Game {
     this.learnAll(['carrying-capacity', 'depreciation']);
     return null;
   }
+  /** Feeder steers on hand that are not already promised to a boat. */
+  forwardRoom() { return Math.max(0, Math.floor(this.S.herd.steers2 - this.S.forwards.reduce((s, f) => s + f.n, 0))); }
   forwardPrice(m) { return this.priceKg('export', 'steers2', m) * 0.985; }
   /** Contract feeder steers to the exporter for a month later this dry season. */
   addForward(n, m) {
@@ -343,6 +358,9 @@ export class Game {
     let due = S.t; while (this.moy(due) !== m) due++; if (due - S.t > 8) return 'Too far ahead.';
     if (S.mods.lxBan > S.t) return 'No exporter is writing contracts while the trade is suspended.';
     n = Math.round(n); if (n < 100) return 'Exporters contract in lots of at least 100 head.';
+    // An exporter signs only for cattle that can be loaded: the feeder steers on hand that are not already promised.
+    const free = this.forwardRoom();
+    if (n > free) return free >= 100 ? `You have ${fmt(free)} feeder steers that are not already under contract. The exporter will not sign for more than you can load.` : 'You have no feeder steers free to contract: the exporter signs only for cattle you have on hand.';
     const price = this.forwardPrice(m);
     S.forwards.push({ id: S.fwdId++, n, price, due, made: S.t });
     this.learnAll(['hedging', 'contracts']);
@@ -357,6 +375,11 @@ export class Game {
     const eqr = nwm / (am + extraDebt), lvr = (this.totalDebt() + extraDebt) / (this.landMarket() + extraAssets), ic = this.interestCover();
     const okE = eqr >= 0.5, okL = lvr <= 0.6, okI = ic === null || ic >= 1.5;
     return { eqr, lvr, ic, ok: okE && okL && okI, okE, okL, okI };
+  }
+  /** Which of the bank's three tests a check failed, each with its number and the mark it had to reach. */
+  bankWhy(chk) {
+    return [!chk.okE && `equity ratio ${Math.round(chk.eqr * 100)}% (the bank needs 50%)`, !chk.okL && `debt ${Math.round(chk.lvr * 100)}% of the lease value (the limit is 60%)`,
+      !chk.okI && `interest cover ${chk.ic.toFixed(1)} times (the bank needs 1.5)`].filter(Boolean).join(', ');
   }
   borrow(amount, years, name = 'Term loan') {
     const chk = this.bankCheck(amount);
@@ -409,7 +432,7 @@ export class Game {
   invest(id, financing) {
     const inv = INVEST.find(x => x.id === id); if (this.S.own[id]) return 'Already done.';
     const cost = this.investCost(id);
-    if (financing === 'loan') { const chk = this.borrow(cost, ['fencing', 'quarters', 'solar', 'yards'].includes(id) ? 10 : 7, inv.name); if (!chk.ok) return 'The bank declined the loan.'; }
+    if (financing === 'loan') { const chk = this.borrow(cost, ['fencing', 'quarters', 'solar', 'yards'].includes(id) ? 10 : 7, inv.name); if (!chk.ok) return `The bank declined the loan: ${this.bankWhy(chk)}.`; }
     else if (this.S.cash - cost < -this.S.odLimit) return 'Not enough cash or overdraft headroom.';
     this.S.own[id] = true;
     if (this.S.mods.writeOffWindow >= this.S.t) { this.S.mods.writeOff = { amt: (this.S.mods.writeOff?.amt || 0) + cost }; this.learn('fiscal-policy'); }
@@ -468,9 +491,19 @@ export class Game {
     const S = this.S, H = S.herd, m = this.moy(), t = S.t, st = S.staff;
     const R = this.report = { t, m, items: [], news: [], jobs: { muster: [], burn: [], fire: [] }, sales: [], weather: {}, cash0: S.cash, nw0: this.netWorthMarket(), profit0: this.profitYTD(), events: [], learned: [], deaths: 0 };
     const item = (text, amt) => R.items.push({ text, amt });
+    // What the player did since the last month report (a loan drawn, a bore drilled, cattle sold or bought, last
+    // month's cards answered) is already in the books when the month step starts. The report's cash and profit
+    // headlines cover the whole month, the same period as its "Where the cash went" lines, so that part is measured here.
+    R.pre = { cash: 0, profit: 0 };
+    for (const e of S.ledger.journal) {
+      if (e.t !== t || e.d.startsWith('Opening balances')) continue;
+      for (const [a, v] of e.l) { if (a === 'cash') R.pre.cash += v; else if (ACCT[a][0] === 'R' || ACCT[a][0] === 'X') R.pre.profit -= v; }
+    }
 
     if (m === 6) this.insRenew(R);
-    if (m === 8 && t > 0) this.setEnso();
+    // The Bureau's first outlook for the wet is out on 1 September: it is drawn as August closes, so it is on the
+    // Weather tab, and in the price of rain cover, for the whole of September.
+    if (m === 7 && t > 0) this.setEnso(t + 1);
     for (const s of (S.sched || []).filter(x => x.t <= t)) SCHED[s.type]?.(this, s);
     S.sched = (S.sched || []).filter(x => x.t > t);
     if (S.outLease && t >= S.outLease.until) { const op = this.pad('outstation'); const back = op.ae; op.leased = false; op.ae = 0; S.outLease = null; this.spreadStock(back); this.news('Your lease on Lancewood Outstation has ended. The cattle are back on your own country.'); }
@@ -563,12 +596,17 @@ export class Game {
     R.profitM = (m === 5 ? R.npBeforeClose : this.profitYTD()) - R.profit0;
     this.snapshot(R);
     this.checkAch(R);
-    this.drawEvents(m, R);
+    // The last month of the six years has no cards to answer: nothing decided now could be played out.
+    const last = !S.over && S.t + 1 >= this.gameMonths;
+    if (S.over || last) { S.ev.pending.length = 0; S.ev.open = []; } else this.drawEvents(m, R);
+    if (last) this.settleAtEnd(item);
 
     if (S.cash < 0 && R.cash0 >= 0) this.learnAll(['working-capital']);
     S.t++;
     if (S.t >= this.gameMonths && !S.over) { S.over = true; S.ended = 'complete'; }
     R.cash1 = S.cash; R.nw1 = this.netWorthMarket();
+    // The month's whole change in cash and its whole accrual profit, for the report's headlines.
+    R.cashM = R.cash1 - R.cash0 + R.pre.cash; R.profitMonth = R.profitM + R.pre.profit;
     const LAB = { loans: 'Loan repayments and drawdowns', livestock: 'Cattle sales and purchases', fmd: 'Farm Management Deposits', mach: 'Plant purchases', bld: 'Buildings, waters and improvements', land: 'Pastoral lease', taxPay: 'Income tax', recv: 'Money from debtors', retained: 'Distributions', invEq: 'Investor capital' };
     const by = {};
     for (const e of S.ledger.journal) { if (e.t !== t || e.d.startsWith('Opening balances')) continue; const c = e.l.find(([a]) => a === 'cash'); if (!c) continue; const o = e.l.find(([a]) => a !== 'cash'); const k = LAB[o[0]] || ACCT[o[0]][1]; by[k] = (by[k] || 0) + c[1]; }
@@ -584,18 +622,18 @@ export class Game {
     const ef = (wet ? { elnino: 0.7, lanina: 1.32, neutral: 1 } : { elnino: 0.9, lanina: 1.15, neutral: 1 })[enso];
     return Math.round(RAIN_MEAN[m] * ef * Math.exp(0.5 * this.gauss() - 0.125) * (S.mods.dryspell > t ? 0.4 : 1) * (S.mods.wetspell > t ? 1.8 : 1));
   }
-  // The Pacific is read each September, before the build-up, and firmed up in November.
-  setEnso() {
+  // The Pacific is read for 1 September, before the build-up, and firmed up in November.
+  setEnso(issued) {
     const S = this.S, prev = S.climate.enso; const r = this.rand();
     const tr = { neutral: [0.24, 0.24], elnino: [0.35, 0.1], lanina: [0.12, 0.4] }[prev];
     S.climate.enso = r < tr[0] ? 'elnino' : r < tr[0] + tr[1] ? 'lanina' : 'neutral';
     if (S.t === 0) S.climate.enso = 'neutral';
-    this.makeForecast(false);
+    this.makeForecast(false, issued);
   }
-  makeForecast(sharp) {
+  makeForecast(sharp, issued = this.S.t) {
     const S = this.S, truth = S.climate.enso, hi = sharp ? 0.7 : 0.45, lo = sharp ? 0.06 : 0.12, sp = sharp ? 0.12 : 0.16;
     const el = truth === 'elnino' ? hi + this.rand() * 0.2 : lo + this.rand() * sp, la = truth === 'lanina' ? hi + this.rand() * 0.2 : lo + this.rand() * sp;
-    S.climate.forecast = { el: Math.min(el, 0.9), la: Math.min(la, 0.9), issued: S.t, sharp };
+    S.climate.forecast = { el: Math.min(el, 0.9), la: Math.min(la, 0.9), issued, sharp };
     this.learnAll(['expected-value']);
   }
   updateForecast() {
@@ -621,7 +659,7 @@ export class Game {
     const fxT = 0.665 + 0.028 * (M.cash - 3.6) + 0.05 * (beefIdx - 1);
     const fx0 = M.fx;
     M.fx = clamp(Math.exp(Math.log(M.fx) + 0.07 * (Math.log(fxT) - Math.log(M.fx)) + 0.021 * this.gauss() + (S.mods.fxShock && S.mods.fxShock.until > S.t ? S.mods.fxShock.d : 0)), 0.52, 0.85);
-    if (Math.abs(M.fx - fx0) > 0.022) { this.news(`The Australian dollar ${M.fx > fx0 ? 'jumped' : 'slid'} to US${M.fx.toFixed(3)}, ${M.fx > fx0 ? 'trimming' : 'lifting'} what export cattle are worth in Australian dollars.`); this.learn('exchange-rate'); }
+    if (Math.abs(M.fx - fx0) > 0.022) { this.news(`The Australian dollar ${M.fx > fx0 ? 'jumped' : 'slid'} to US${(M.fx * 100).toFixed(1)}¢, ${M.fx > fx0 ? 'trimming' : 'lifting'} what export cattle are worth in Australian dollars.`); this.learn('exchange-rate'); }
     this.landStep(beefIdx);
     this.beefAvgStep();
     if (m === 6 && S.t > 1) {
@@ -712,7 +750,7 @@ export class Game {
     if (m === 0) {
       // Without pregnancy testing, some of the cows culled in the second round were carrying a calf.
       const n = Math.round((H.inCalf ?? H.breeders * H.joinRate) * 0.94 * (S.own.genetics ? 1 : 1 - H.cull * 0.5)); H.calves += n;
-      item(`Calving: about ${fmt(n)} calves on the ground, ${Math.round(n / Math.max(1, H.breeders) * 100)} for every hundred breeders.`);
+      item(`Calving: about ${fmt(n)} calves on the ground, ${Math.round(n / Math.max(1, H.yearBreeders || H.breeders) * 100)} for every hundred cows joined last year.`);
       this.learnAll(['biological-assets', 'accrual-cash']);
     }
     // Bulls are replaced each May: a fifth of the bull herd, at about three to every hundred cows.
@@ -762,7 +800,14 @@ export class Game {
       const key = cls === 'culls' ? 'breeders' : cls;
       // Weaners sold are the ones just taken off their mothers, plus this mob's share of any already weaned.
       let n = cls in fresh ? fresh[cls] + Math.round((H[cls] - fresh[cls]) * h) : Math.round((B[cls] || 0) * h);
-      n = Math.min(n, H[key] - (key === 'breeders' ? 500 : 0)); if (n < 1) continue;
+      n = Math.min(n, H[key] - (key === 'breeders' ? 500 : 0));
+      // Feeder steers promised to a later boat stay in the yards paddock: a muster does not sell them at today's price.
+      // (A contract can be filled in its own month or the month before, so only later ones are held.)
+      if (cls === 'steers2') {
+        const later = S.forwards.filter(f => f.due > S.t + 1 && f.n > 0), keep = later.reduce((a, f) => a + f.n, 0), can = Math.max(0, H.steers2 - keep);
+        if (n > can) { if (!R.heldFwd) { R.heldFwd = true; item(`${fmt(Math.min(keep, H.steers2))} feeder steers were held back for your boat ${later.length > 1 ? 'contracts' : 'contract'} (${[...new Set(later.map(f => MONTHS_LONG[this.moy(f.due)]))].join(', ')}).`); } n = can; }
+      }
+      if (n < 1) continue;
       if (ch === 'export' && this.exportShut()) { if (!R.noBoat) { R.noBoat = true; item(`${this.exportShut()} Cattle drafted for Darwin went back to the paddock.`); this.learn('sovereign-risk'); } continue; }
       this.sellClass(cls, n, ch, R);
     }
@@ -802,7 +847,17 @@ export class Game {
     return sold;
   }
   deliverForwards(R, item) {
-    const S = this.S;
+    const S = this.S, H = S.herd;
+    // The boat's own month: contract steers the month's musters did not send are trucked from what is on hand.
+    // Without a muster to draft them it takes a special gather, charged a head as any other special muster is.
+    for (const f of S.forwards.filter(x => x.due === S.t && x.n > 0)) {
+      if (this.exportShut()) break;
+      const n = Math.min(f.n, H.steers2); if (n < 1) continue;
+      const gather = n * 14 * S.macro.costIdx * (S.own.yards ? 0.6 : 1);
+      this.pay(`Special muster of ${fmt(n)} contract steers for the boat`, 'xMuster', gather);
+      const sold = this.sellClass('steers2', n, 'export', R);
+      item(`${fmt(sold)} contract steers were gathered and trucked to the ${MONTHS_LONG[this.moy()]} boat${sold < n ? `; ${fmt(n - sold)} were outside the boat's weight window` : ''}`, -gather);
+    }
     for (const f of S.forwards.slice()) {
       if (S.t <= f.due) continue;
       if (S.mods.lxBan > S.t) { item(`The suspension voided your contract for ${fmt(f.n)} steers. Nobody pays, nobody delivers.`); this.learn('sovereign-risk'); }
@@ -880,21 +935,25 @@ export class Game {
     R.herdChange = d;
   }
 
-  // Savanna burning: credits for cutting late dry-season fires with early burning on the scrub and spinifex country.
+  // The early burning trial: credits for cutting late dry-season fires with early burning on the scrub and spinifex country.
   carbonStep(item) {
     const S = this.S, burnt = this.active().filter(p => p.burnT > S.t - 6 && this.land(p.id).burnGain > 0), late = this.active().filter(p => p.fireT > S.t - 12 && this.land(p.id).burnGain > 0);
     const km2 = burnt.reduce((s, p) => s + this.meta(p.id).km2, 0) - late.reduce((s, p) => s + this.meta(p.id).km2, 0) * 0.5;
     const credits = Math.max(0, Math.round(km2 * 1.6));
-    if (credits > 0) { const pr = 34 * S.macro.costIdx, amt = credits * pr; this.earn(`Sold ${fmt(credits)} carbon credits at $${pr.toFixed(0)}`, 'revOther', amt); item(`Savanna burning project: ${fmt(credits)} credits issued for cooler, earlier fires`, amt); this.learn('carbon-markets'); }
-    else item('The savanna burning project earned no credits this year: no early burning was done, or late fires undid it.');
+    if (credits > 0) { const pr = 34 * S.macro.costIdx, amt = credits * pr; this.earn(`Sold ${fmt(credits)} carbon credits at $${pr.toFixed(0)}`, 'revOther', amt); item(`Early burning trial: ${fmt(credits)} credits issued for cooler, earlier fires`, amt); this.learn('carbon-markets'); }
+    else item('The early burning trial earned no credits this year: no early burning was done, or late fires undid it.');
   }
 
   yearEnd(R, item) {
     const S = this.S, L = S.ledger;
     const is = this.incomeStatement();
     // Taxable income: the change in the herd's book value is not taxed until cattle are sold. FMDs shift income between years.
-    let taxable = is.pbt - (this.bal('livestock') - (L.openStock || 0)) * 0.6 - (S.tax.fmdIn || 0) + (S.tax.fmdOut || 0);
+    const herdCh = this.bal('livestock') - (L.openStock || 0);
+    let taxable = is.pbt - herdCh * 0.6 - (S.tax.fmdIn || 0) + (S.tax.fmdOut || 0);
+    // How taxable income was reached from the profit, kept with the year so the annual report can show it.
+    const work = { pbt: is.pbt, herdCh, herd: -herdCh * 0.6, fmdIn: S.tax.fmdIn || 0, fmdOut: S.tax.fmdOut || 0, writeOff: S.mods.writeOff ? S.mods.writeOff.amt : 0 };
     if (S.mods.writeOff) { taxable -= S.mods.writeOff.amt; S.mods.writeOff = null; }
+    work.before = taxable;
     let used = 0;
     if (taxable < 0) { S.tax.lossCF += -taxable; taxable = 0; if (is.pbt < 0) this.learn('tax-losses'); }
     else { used = Math.min(S.tax.lossCF, taxable); S.tax.lossCF -= used; taxable -= used; if (used > 0) this.learn('tax-losses'); }
@@ -907,7 +966,7 @@ export class Game {
     const lines = []; let net = 0;
     for (const a in ACCT) if (['R', 'X'].includes(ACCT[a][0]) && Math.abs(this.bal(a)) > 0.001) { lines.push([a, -this.bal(a)]); net += -this.bal(a); }
     lines.push(['retained', -net]);
-    const snap = { fy: this.fyLabel(), is: final, cf: this.cashFlow(), bs: null, taxable, tax, used, lossCF: S.tax.lossCF, nw: this.netWorthMarket(), ratios: this.ratios(final), sold: S.stats.fySold[this.fyLabel()] || 0, brand: S.herd.lastBrand ? S.herd.lastBrand.rate : null };
+    const snap = { fy: this.fyLabel(), is: final, cf: this.cashFlow(), bs: null, taxable, tax, used, taxWork: work, lossCF: S.tax.lossCF, nw: this.netWorthMarket(), ratios: this.ratios(final), sold: S.stats.fySold[this.fyLabel()] || 0, brand: S.herd.lastBrand ? S.herd.lastBrand.rate : null };
     this.post(`Closing entries for ${this.fyLabel()}: profit to retained earnings`, lines);
     snap.bs = this.balanceSheet();
     L.prev = snap; L.years.push(snap); L.cf = {}; L.openStock = this.bal('livestock');
@@ -921,28 +980,47 @@ export class Game {
     return { roa: ebit / am, roe: is.np / nw, eqr: nw / am, lvr: this.totalDebt() / this.landMarket(), margin: is.rev > 0 ? is.np / is.rev : 0 };
   }
 
+  /** Emergency loans still being repaid. The bank grants at most EMERGENCY_MAX of them at a time. */
+  emergencyLoans() { return this.S.loans.filter(l => String(l.id).startsWith('emerg')).length; }
   solvency(R, item) {
     const S = this.S, H = S.herd;
     if (S.cash < -S.odLimit) {
-      item('You hit your overdraft limit. The bank forced cattle sales to cover it.');
-      if (this.roadsOpen()) for (const cls of ['steers3', 'steers2', 'heifers2', 'steers1', 'heifers1', 'culls']) {
+      // Say what the bank actually did: what it sold, whether it lent, or that there was nothing it could sell.
+      const sold = [], roads = this.roadsOpen();
+      if (roads) for (const cls of ['steers3', 'steers2', 'heifers2', 'steers1', 'heifers1', 'culls']) {
         if (S.cash >= -S.odLimit) break;
         const key = cls === 'culls' ? 'breeders' : cls, ch = cls === 'culls' || cls === 'steers3' ? 'meatworks' : 'south', net = this.netHead(ch, cls) * 0.9; if (net <= 0) continue;
         const n = Math.min(H[key] - (key === 'breeders' ? 2000 : 0), Math.ceil((-S.odLimit - S.cash) / net)); if (n < 1) continue;
+        if (key === 'breeders' && H.inCalf) H.inCalf *= 1 - n / H.breeders;
         const amt = n * net; H[key] -= n; this.post(`Forced sale of ${fmt(n)} ${SALE_NAMES[cls].toLowerCase()}`, [['cash', amt], ['livestock', -amt]], 'op:stock');
+        sold.push(`${fmt(n)} ${SALE_NAMES[cls].toLowerCase()}`);
       }
       this.spreadStock();
+      const sales = sold.length ? `The bank forced the sale of ${sold.length > 1 ? sold.slice(0, -1).join(', ') + ' and ' + sold[sold.length - 1] : sold[0]}` : '';
+      const nothing = roads ? 'There were no cattle left that the bank could sell quickly' : 'The roads are cut, so the bank could not sell any cattle';
       if (S.cash < -S.odLimit) {
-        const amt = -S.odLimit - S.cash + 250000;
-        if (this.equityRatio() > 0.4) { S.loans.push({ id: 'emerg' + S.t, name: 'Emergency loan (3 yr)', bal: amt, margin: 6, months: 36, kind: 'term' }); this.post('Emergency loan from the bank', [['cash', amt], ['loans', -amt]], 'fin:draw'); this.news('The bank granted an emergency loan at a punishing rate.'); }
-        else { S.over = true; S.ended = 'receivership'; }
-      }
+        const amt = -S.odLimit - S.cash + 250000, had = this.emergencyLoans();
+        if (this.equityRatio() > 0.4 && had < EMERGENCY_MAX) {
+          S.loans.push({ id: 'emerg' + S.t, name: 'Emergency loan (3 yr)', bal: amt, margin: 6, months: 36, kind: 'term' }); this.post('Emergency loan from the bank', [['cash', amt], ['loans', -amt]], 'fin:draw');
+          const left = EMERGENCY_MAX - had - 1;
+          this.news(`The bank granted an emergency loan at a punishing rate. ${left > 0 ? 'It will do that once more at most.' : 'It will not grant another while these are being repaid.'}`);
+          item(`You went past your overdraft limit. ${sales ? sales + ', and covered the rest with an emergency loan.' : nothing + ', and it covered the gap with an emergency loan.'} ${left > 0 ? 'It will grant one more at most.' : 'It will not grant another: next time it appoints receivers.'}`);
+        } else {
+          S.over = true; S.ended = 'receivership'; this.news(`Rural Bank has appointed receivers to ${S.farmName}.`);
+          const why = had >= EMERGENCY_MAX ? `with ${had === 2 ? 'two' : had} emergency loans still unpaid the bank would not lend again` : 'with so little of the station still yours the bank would not lend more';
+          item(`You went past your overdraft limit. ${sales ? sales + '. It was not enough, and' : nothing + ', and'} ${why}. It has appointed receivers.`);
+        }
+      } else item(`You went past your overdraft limit. ${sales} to bring you back inside it.`);
       S.rep -= 2; this.learnAll(['working-capital', 'covenants']); if (S.mods.drought > S.t) S.stats.droughtForced = true;
     }
     const eqr = this.equityRatio();
-    if (eqr < 0.35 && !S.over) { S.over = true; S.ended = 'receivership'; }
+    // A station the receivers already have is not also warned about its covenant.
+    if (S.over && S.ended === 'receivership') { /* nothing more to say */ }
+    else if (eqr < 0.35 && !S.over) { S.over = true; S.ended = 'receivership'; this.news(`Rural Bank has appointed receivers to ${S.farmName}.`); item('Your share of the station fell below 35%, the floor in the loan covenant. The bank has appointed receivers.'); }
     else if (eqr < 0.5) { if (!S.ev.flags.covWarn || S.t - S.ev.flags.covWarn > 6) { S.ev.flags.covWarn = S.t; S.ev.pending.push('covenant'); } this.learn('covenants'); }
     S.rep = clamp(S.rep, 0, 100);
+    // The receivers have the station: no more letters, visitors or bank warnings, and bills still open are theirs.
+    if (S.over && S.ended === 'receivership') { S.ev.pending.length = 0; S.ins.queue.length = 0; }
   }
 
   snapshot(R) {
@@ -954,6 +1032,15 @@ export class Game {
     if (h.length > 100) h.shift();
   }
 
+  /** The six years are up: bills still waiting on a claim card are settled the cheaper way, so the appraisal counts them. */
+  settleAtEnd(item) {
+    const S = this.S;
+    for (const c of S.ins.queue.slice()) {
+      const lodge = c.covered && c.payout > 0.5, cost = (c.payLoss ? c.amount : 0) - (lodge ? c.payout : 0);
+      this.settleClaim(c.id, lodge);
+      item(`${c.title}: ${lodge ? `claimed on your ${c.policy} policy, which paid $${fmt(c.payout)}` : c.payLoss ? 'paid from the station account' : 'the loss is yours'}`, -cost);
+    }
+  }
   drawEvents(m, R) {
     const S = this.S, ctx = this;
     const due = S.ev.pending.splice(0);
@@ -983,17 +1070,30 @@ export class Game {
   }
 
   // Final appraisal at the end of the game, scored like a credit rating.
-  appraisal() {
-    const S = this.S, h0 = S.nw0 || 1, nw = this.ownerNetWorth() + (S.ended === 'sold' ? (S.saleBonus || 0) : 0);
+  // nw: score a different net worth with the same sum (the goal banner passes a twelve-month average, see ratingSoFar()).
+  appraisal(o = {}) {
+    const S = this.S, h0 = S.nw0 || 1, nw = o.nw ?? this.ownerNetWorth() + (S.ended === 'sold' ? (S.saleBonus || 0) : 0);
     const years = Math.max(1, S.t / 12), cagr = Math.pow(Math.max(0.01, nw / h0), 1 / years) - 1;
     const act = this.active(), country = act.reduce((s, p) => s + p.cond * this.meta(p.id).km2, 0) / act.reduce((s, p) => s + this.meta(p.id).km2, 0);
     const learned = Object.keys(S.concepts).length, total = Object.keys(CONCEPTS).length;
     let pts = clamp((cagr * 100 + 2) * 6, 0, 60) + clamp((country - 50) * 0.7, 0, 20) + clamp((S.rep - 40) * 0.35, 0, 15) + learned / total * 10;
     if (S.ended === 'receivership') pts = Math.min(pts, 8);
     const grade = pts >= 80 ? 'AAA' : pts >= 70 ? 'AA' : pts >= 60 ? 'A' : pts >= 50 ? 'BBB' : pts >= 40 ? 'BB' : pts >= 30 ? 'B' : pts >= 15 ? 'CCC' : 'D';
-    return { nw, cagr, soil: country, country, rep: S.rep, learned, total, pts: Math.round(pts), grade };
+    return { nw, cagr, soil: country, country, rep: S.rep, learned, total, pts: Math.round(pts), grade, months: S.t };
   }
 }
 
 Object.assign(Game.prototype, InsuranceMethods);
+/**
+ * The bank's rating while the game is still running. Net worth has a season in it: cattle lose weight through the
+ * dry, wages go out all year and the calves are only counted in January, so the month's own figure reads low every
+ * October and high every March whatever the manager did. The running rating therefore scores the average of the
+ * last twelve months, and gives no letter until there is a full year to average. The final appraisal is taken in
+ * March, the month the game started, so it needs no such care. A read-out: it changes nothing.
+ */
+Game.prototype.ratingSoFar = function () {
+  const S = this.S, share = S.investor ? 1 - S.investor.share : 1, h = S.hist.slice(-12);
+  if (S.over || h.length < 12) return { ...this.appraisal(), rated: !!S.over };
+  return { ...this.appraisal({ nw: h.reduce((s, x) => s + x.nw, 0) / h.length * share }), nwNow: this.ownerNetWorth(), rated: true };
+};
 export { GAME_MONTHS, PX_BASE, EAT, SAFE_USE, clamp };

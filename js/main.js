@@ -222,7 +222,6 @@ function showTitle() {
 function refreshTitleMenu() {
   const sum = savedSummary(), all = Saves.list(), n = all.filter(s => s.S).length, any = all.some(s => s.S || s.autos.length || s.damaged);
   $('#contBtn').classList.toggle('hidden', !sum); $('#contSub').textContent = sum || '';
-  $('#storyBtn')?.classList.add('hidden'); // story mode belonged to Kurrajong Downs; every station here is a classic game
   $('#loadBtn').classList.toggle('hidden', !any); $('#loadSub').textContent = `${n} of ${Saves.SLOTS} slots used`;
   $('#resetBtn').classList.toggle('hidden', !any);
 }
@@ -352,7 +351,7 @@ function runEvents(list, done) { if (!list.length) return done(); const id = lis
 const padName = id => { try { return game.meta(id).name; } catch { return 'the paddock'; } };
 function advance(force) {
   if (ui.busy || game.S.over || titleOpen || observer.on) return;
-  if (force !== true) { let due = []; try { due = (ui.tasks?.() || []).filter(t => t.due); } catch { due = []; } if (due.length && ui.confirmFinish) { ui.confirmFinish(due, () => advance(true)); return; } }
+  if (force !== true) { let due = []; try { due = (ui.tasks?.() || []).filter(t => t.due || (t.ask && !ui.asked[t.ask])); } catch { due = []; } if (due.length && ui.confirmFinish) { ui.confirmFinish(due, () => advance(true)); return; } }
   // A station linked to the OzBot hub asks the hub first: it sends the economy for the month, or says a decision is owed on the map.
   if (Link.on && !Link.cleared(game)) { Link.requestMonth(game, ui).then(ok => { if (ok) advance(true); }); return; }
   coach.notify?.('advance'); coach.hide?.(); hideNote();
@@ -385,9 +384,12 @@ function advance(force) {
     step('moment', [story.moment], () => step('report', [R], () => step('runClaims', [], () => runEvents((R.events || []).slice(), () => {
       ui.busy = false; $('#advance').disabled = false;
       if (!game.S.over) { try { showNote(kitchenNote(game, R), sound); } catch (e) { console.warn('note', e); } }
-      ui.refresh(); save(); autosave(); if (Link.on) Link.monthDone(game, R);
+      ui.refresh(); save(); autosave(); if (Link.on) { Link.monthDone(game, R); Link.preview(() => game, () => ui.refresh()); }
       ui.flushConcepts?.(); coach.sync?.(true);
+      // Something a card asked to open afterwards (the annual report), now that the screen is free again.
+      const then = ui.whenFree; ui.whenFree = null;
       if (game.S.over) ui.ending(game.appraisal(), () => {});
+      else if (then) { try { then(); } catch (e) { console.warn('after the month', e); } }
     }))));
   });
 }
@@ -418,7 +420,7 @@ showTitle();
 await Promise.race([world.ready, new Promise(r => setTimeout(r, 15000))]);
 loadStep(0.9, 'Lighting the evening');
 // Opened by the OzBot hub: skip the title and play the station the hub hands over.
-if (Link.on) { loadStep(0.95, 'Fetching your station from the map'); start(await Link.fetchFarm(), false, null); }
+if (Link.on) { loadStep(0.95, 'Fetching your station from the map'); start(await Link.fetchFarm(), false, null); Link.preview(() => game, () => ui.refresh()); }
 loadStep(1);
 { const el = $('#loading'); el.classList.add('done'); setTimeout(() => el.remove(), 600); }
 dispatchEvent(new Event('kd:loaded'));

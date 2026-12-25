@@ -71,6 +71,21 @@ export class LinkedGame extends Game {
     if (eco.date !== this.nextDate) throw new Error(`The station is at ${this.nextDate} but was handed the economy for ${eco.date}.`);
     this.S.link.eco = eco;
   }
+  /**
+   * Show the economy of the month about to be played. Between months the station's own figures are last month's, so
+   * the page asks the hub for this month's and the cash rate, inflation and dollar on screen match the map. The
+   * figures the month was last stepped with are kept in link.prev, so the month step still reports what changed.
+   * Returns true if anything on screen moved. Only the page calls this: a station the hub runs itself never does.
+   */
+  previewEconomy(eco) {
+    const S = this.S, M = S.macro, L = S.link;
+    if (!eco || eco.date !== this.nextDate || S.over) return false;
+    const fx = clamp(eco.aud, 0.4, 1.1);
+    if (M.cash === eco.cash && M.infl === eco.cpi && M.fx === fx) return false;
+    if (!L.prev) L.prev = { cash: M.cash, fx: M.fx };
+    M.cash = eco.cash; M.infl = eco.cpi; M.fx = fx;
+    return true;
+  }
 
   // ---------- Economy in ----------
   loanRate(l) {
@@ -80,7 +95,7 @@ export class LinkedGame extends Game {
   }
   macroStep(m) {
     const S = this.S, M = S.macro, L = S.link, e = L.eco;
-    const cash0 = M.cash, fx0 = M.fx;
+    const cash0 = L.prev ? L.prev.cash : M.cash, fx0 = L.prev ? L.prev.fx : M.fx; delete L.prev;
     M.infl = e.cpi; M.gap = e.gap; M.conf = e.conf; M.cash = e.cash; M.fx = clamp(e.aud, 0.4, 1.1);
     // Station costs rise with consumer prices. Diesel has its own line (fuelF), so it is not counted twice here.
     M.costIdx *= 1 + M.infl / 1200;
@@ -93,7 +108,7 @@ export class LinkedGame extends Game {
       this.learnAll(['cash-rate', 'inflation']); if (up) this.learn('interest-rate-risk');
     }
     if (Math.abs(M.fx - fx0) > 0.022 && S.t > 0) {
-      this.news(`The Australian dollar ${M.fx > fx0 ? 'jumped' : 'slid'} to US${M.fx.toFixed(3)}, ${M.fx > fx0 ? 'trimming' : 'lifting'} what export cattle are worth in Australian dollars.`); this.learn('exchange-rate');
+      this.news(`The Australian dollar ${M.fx > fx0 ? 'jumped' : 'slid'} to US${(M.fx * 100).toFixed(1)}¢, ${M.fx > fx0 ? 'trimming' : 'lifting'} what export cattle are worth in Australian dollars.`); this.learn('exchange-rate');
     }
     // Lease values follow cattle prices in real terms, so the price level is taken back out here.
     this.landStep(this.usd('beef') / PX_BASE.beef / L.level);
@@ -128,10 +143,10 @@ export class LinkedGame extends Game {
     // The hub's rainfall anomaly for the Barkly runs from -1 (very dry) to +1 (very wet).
     return Math.round(RAIN_MEAN[m] * Math.exp(0.85 * e.rain - 0.06) * Math.exp(0.28 * this.gauss() - 0.04) * (S.mods.dryspell > t ? 0.4 : 1) * (S.mods.wetspell > t ? 1.8 : 1));
   }
-  setEnso() {
-    const S = this.S, e = S.link && S.link.eco; if (!e) return super.setEnso();
+  setEnso(issued) {
+    const S = this.S, e = S.link && S.link.eco; if (!e) return super.setEnso(issued);
     S.climate.enso = ENSO(e.enso);
-    this.makeForecast(false);
+    this.makeForecast(false, issued);
   }
   /** Carry the hub's season, shocks and the state of the Darwin trade into the station before the month runs. */
   beforeMonth() {

@@ -87,13 +87,13 @@ const COND_WORD = h => h >= 0.92 ? 'Fat' : h >= 0.82 ? 'Good' : h >= 0.72 ? 'Fai
 export class UI {
   constructor(game, world, hooks) {
     this.g = game; this.w = world; this.hooks = hooks;
-    this.tab = null; this.sel = null; this.lt = 'is'; this.ly = null; this.open = {}; this.mapMode = 'feed';
+    this.tab = null; this.sel = null; this.lt = 'is'; this.ly = null; this.open = {}; this.asked = {}; this.mapMode = 'feed';
     this.draft = { moveTo: null, moveN: 500, dsCls: 'steers2', dsCh: 'south', dsN: 500, buyCls: 'breeders', buyN: 500, fwdM: null, fwdN: 500, loan: 1000000, yrs: 10, rainTick: 5000 };
     this.charts = {}; this.queue = []; this.busy = false;
     this.build();
   }
   monthName(m) { return MONTHS_LONG[m]; }
-  setGame(g) { this.g = g; this.sel = null; this.tab = null; this.closeDrawer(); this.buildLabels(); this.refresh(); }
+  setGame(g) { this.g = g; this.banNoteT = null; this.asked = {}; this.whenFree = null; this.sel = null; this.tab = null; this.closeDrawer(); this.buildLabels(); this.refresh(); }
   // Calls into the 3D world are guarded: the scene may not know a paddock or a method yet, and the records must still work.
   wc(fn, ...a) { try { return this.w && typeof this.w[fn] === 'function' ? this.w[fn](...a) : undefined; } catch (e) { console.warn('world.' + fn, e); return undefined; } }
 
@@ -108,7 +108,7 @@ export class UI {
       if (e.target.matches('input, textarea, select')) return;
       if ((e.code === 'Enter' || e.code === 'Space') && !this.busy && e.target.closest?.('.fm-pad')) { e.preventDefault(); const el = e.target.closest('.fm-pad'); this.act('pad', el.dataset, el); return; }
       // Enter finishes the month (Space clicks whatever is under the pointer, js/oz-nav.js)
-      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.busy && $('#modal').classList.contains('hidden') && !this.encOpenNow() && !$('#title').offsetParent && !document.body.classList.contains('observing') && !document.querySelector('.t-sheet') && !(e.target.closest?.('button, a, summary, [role="button"], [role="tab"]') && e.target.matches(':focus-visible') && e.target.id !== 'advance')) { e.preventDefault(); this.hooks.advance(); }
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !this.busy && !e.repeat && performance.now() - (this.quietT || 0) > 700 && $('#modal').classList.contains('hidden') && !this.encOpenNow() && !$('#title').offsetParent && !document.body.classList.contains('observing') && !document.querySelector('.t-sheet') && !(e.target.closest?.('button, a, summary, [role="button"], [role="tab"]') && e.target.matches(':focus-visible') && e.target.id !== 'advance')) { e.preventDefault(); this.hooks.advance(); }
       if (/^[1-4]$/.test(e.key) && (this.encOpenNow() || !$('#modal').classList.contains('hidden')) && this.onChoice) { const b = document.querySelector(`#encounter:not(.hidden) .choice[data-i="${+e.key - 1}"], #modal:not(.hidden) .choice[data-i="${+e.key - 1}"]`); if (b) { e.preventDefault(); b.click(); } return; }
       if (e.code === 'Enter' && this.encOpenNow() && this.onNext && !e.target.closest('button')) { e.preventDefault(); this.onNext(); return; }
       if (e.key === 'Escape') { if (!$('#modal').classList.contains('hidden') && this.modalEsc) this.modalEsc(); else this.closeDrawer(); }
@@ -191,7 +191,11 @@ export class UI {
     this.render(true);
     this.coach && this.coach.notify('tab', id);
   }
-  closeDrawer() { this.tab = null; $('#drawer').classList.add('closed'); document.querySelectorAll('#dock button').forEach(b => b.setAttribute('aria-pressed', 'false')); if (this.sel) { this.sel = null; this.wc('select', null); this.updateLabelText(); } }
+  closeDrawer() {
+    // Let go of the tab's button (or whatever in the drawer had the keys), so Enter finishes the month, as the
+    // button says, and does not press the tab again.
+    const a = document.activeElement; if (a && a.closest && a.closest('#dock, #drawer')) a.blur();
+    this.tab = null; $('#drawer').classList.add('closed'); document.querySelectorAll('#dock button').forEach(b => b.setAttribute('aria-pressed', 'false')); if (this.sel) { this.sel = null; this.wc('select', null); this.updateLabelText(); } }
   selectPaddock(id) {
     if (!id || !this.g.pad(id)) return;
     this.sel = id; this.wc('select', id); this.wc('focus', id, 300);
@@ -328,7 +332,7 @@ export class UI {
     h += `<h3>Condition and calves</h3><div class="meter"><i class="${H.cond < 0.68 ? 'r' : 'g'}" style="width:${Math.max(0, (H.cond - 0.55) / 0.45 * 100)}%"></i></div>`;
     h += `<p>Body condition of the breeders: <b>${COND_WORD(H.cond)}</b>. ${adq < 0.8 ? 'Feed is short somewhere on the station and cattle are losing weight.' : 'There is enough feed in front of them.'} Cows in good condition at the end of the wet get back in calf. Poor cows miss a year.</p>`;
     h += `<div class="rows">${row('Calves weaned so far this year', `${n0(H.weaned)}, ${Math.round(rate * 100)} for every hundred breeders`)}${row('Last year\'s branding rate', H.lastBrand ? `${Math.round(H.lastBrand.rate * 100)} for every hundred breeders (${n0(H.lastBrand.weaned)} weaned)` : 'No full year yet')}${row('Calves still on their mothers', n0(H.calves))}${row('Bulls', `${n0(H.bulls)}, ${pct(bullPct, 1)} of the breeders`, bullPct < 0.028 ? 'neg' : '')}</div>`;
-    h += `<p class="cap">The branding rate is calves weaned for every hundred breeders. On the Barkly 55 to 65 is typical. Calves are counted in January, then branded and weaned as each paddock is mustered. A fifth of the bulls are replaced every May, to keep about three for every hundred cows.</p>`;
+    h += `<p class="cap">The branding rate is calves weaned for every hundred breeders. Across the Barkly the average is a little over 70. A hard season, or calves left unweaned, pulls it below 60. Calves are counted in January, then branded and weaned as each paddock is mustered. A fifth of the bulls are replaced every May, to keep about three for every hundred cows.</p>`;
     // Herd policy.
     h += `<h3>Breeding herd</h3><label class="fld">Hold the breeding herd at <b id="tgtVal">${n0(H.target)} breeders</b></label><input type="range" min="2000" max="40000" step="250" value="${H.target}" data-in="target" aria-label="Breeder target">`;
     h += `<label class="fld">Cull each year <b id="cullVal">${pct(H.cull)} of the breeders</b></label><input type="range" min="5" max="30" step="1" value="${Math.round(H.cull * 100)}" data-in="cull" aria-label="Cull rate"><div id="herdCalc">${this.herdCalc()}</div>`;
@@ -340,6 +344,9 @@ export class UI {
 
     // Sale policy.
     const shut = g.exportShut();
+    // Once the Cattle tab has been opened the reminder leaves the to-do list; the note stays here for the month.
+    if (S.ev.flags.banOff && !(S.mods.lxBan > S.t)) { delete S.ev.flags.banOff; this.banNoteT = S.t; }
+    if (this.banNoteT === S.t && !shut) h += `<div class="note" style="color:var(--ink)"><b>Live export has resumed.</b> Classes you moved off the boat during the suspension stay where you put them until you change them here.</div>`;
     h += `<h3>Sale policy</h3><p>Where each class goes when a paddock is mustered. Cattle are sold by the kilo, live weight, less 5% lost on the truck, less freight. You cannot set the price. You choose the market, the weight and the month.</p>`;
     if (shut) h += `<div class="note" style="color:var(--ink)"><b>Darwin is shut.</b> ${esc(shut)} Cattle drafted for the boat go back to the paddock until it reopens.</div>`;
     h += `<div class="list">${SALE_CLASSES.map(c => this.saleRow(c)).join('')}</div>`;
@@ -349,10 +356,12 @@ export class UI {
     const D = this.draft, key = D.dsCls === 'culls' ? 'breeders' : D.dsCls, maxS = Math.max(0, H[key] - (key === 'breeders' ? 500 : 0)), stepS = maxS > 2000 ? 100 : 50;
     D.dsN = Math.max(Math.min(stepS, maxS), Math.min(D.dsN, Math.floor(maxS / stepS) * stepS || maxS));
     h += `<h3>Sell now</h3><p>Sell without waiting for a muster, when the season or the bank forces it. A special gather costs about ${full(14 * ci * (S.own.yards ? 0.6 : 1))} a head on top of freight.</p>`;
-    h += `<div class="seg wrap3">${SALE_CLASSES.map(c => `<button data-act="dsCls" data-v="${c}" aria-pressed="${D.dsCls === c}">${SALE_NAMES[c]}<small>${n0(c === 'culls' ? Math.max(0, H.breeders - 500) : H[c])}</small></button>`).join('')}</div>`;
-    h += `<div class="seg">${['export', 'south', 'meatworks'].map(ch => `<button data-act="dsCh" data-v="${ch}" aria-pressed="${D.dsCh === ch}">${CHANNELS[ch].short}<small>${ch === 'export' && shut ? 'Shut' : full(g.netHead(ch, D.dsCls)) + ' a head'}</small></button>`).join('')}</div>`;
-    if (maxS >= 1) h += `<label class="fld">Head to sell <b id="dsVal">${n0(D.dsN)}</b></label><input type="range" min="${Math.min(stepS, maxS)}" max="${maxS}" step="${stepS}" value="${D.dsN}" data-in="dsN" aria-label="Head to sell"><div id="dsCalc">${this.destockCalc()}</div><div class="btns"><button class="btn" data-act="destock" ${g.roadsOpen() ? '' : 'disabled'}>Sell them now</button></div>`;
-    else h += `<p class="cap">There are none of these to sell.</p>`;
+    h += `<div class="seg wrap3">${SALE_CLASSES.map(c => `<button data-act="dsCls" data-v="${c}" aria-pressed="${D.dsCls === c}">${SALE_NAMES[c]}<small>${c === 'heifers2' ? `${n0(g.surplusHeifers())}, ${n0(H.heifers2 - g.surplusHeifers())} kept` : n0(c === 'culls' ? Math.max(0, H.breeders - 500) : H[c])}</small></button>`).join('')}</div>`;
+    // A market that will not take these cattle at their weight says so instead of quoting a price for it.
+    const chNote = ch => { if (ch === 'export' && shut) return 'Shut'; const sp = g.inSpec(ch, D.dsCls), [lo, hi] = CHANNELS[ch].spec, w = g.weight(D.dsCls); if (sp <= 0) return w < lo ? `Too light: takes ${lo} kg and up` : `Too heavy: takes up to ${hi} kg`; return full(g.netHead(ch, D.dsCls)) + ' a head' + (sp < 0.95 ? `, ${pct(sp)} make the weight` : ''); };
+    h += `<div class="seg">${['export', 'south', 'meatworks'].map(ch => `<button data-act="dsCh" data-v="${ch}" aria-pressed="${D.dsCh === ch}">${CHANNELS[ch].short}<small>${chNote(ch)}</small></button>`).join('')}</div>`;
+    if (maxS >= 1) h += `<label class="fld">Head to sell <b id="dsVal">${n0(D.dsN)}</b></label><input type="range" min="${Math.min(stepS, maxS)}" max="${maxS}" step="${stepS}" value="${D.dsN}" data-in="dsN" aria-label="Head to sell"><div id="dsCalc">${this.destockCalc()}</div><div class="btns"><button class="btn" data-act="destock" ${g.roadsOpen() && this.destockable() ? '' : 'disabled'}>Sell them now</button></div>`;
+    else h += `<p class="cap">${D.dsCls === 'culls' && H.breeders > 0 ? 'The last 500 breeders cannot be sold. They are the core of the herd, and the bank\'s security.' : 'There are none of these to sell.'}</p>`;
     if (!g.roadsOpen()) h += `<p class="cap">The roads are cut. Nothing leaves until they dry out.</p>`;
 
     // Buy in.
@@ -370,8 +379,14 @@ export class UI {
     else {
       if (!fms.find(([mm]) => mm === D.fwdM)) D.fwdM = fms[Math.min(1, fms.length - 1)][0];
       h += `<div class="seg wrap4" style="margin-top:12px">${fms.map(([mm]) => `<button data-act="fwdM" data-v="${mm}" aria-pressed="${mm === D.fwdM}">${MONTHS[mm]}<small>${kg(g.forwardPrice(mm))}</small></button>`).join('')}</div>`;
-      h += `<label class="fld">Steers to contract <b id="fwdVal">${n0(D.fwdN)} head</b></label><input type="range" min="100" max="4000" step="100" value="${D.fwdN}" data-in="fwdN" aria-label="Steers to contract"><div id="fwdCalc">${this.fwdCalc()}</div>`;
-      h += `<div class="btns"><button class="btn primary" data-act="fwdLock">Sign this contract</button></div>`;
+      // The exporter signs only for feeder steers on hand that are not already promised, so the slider stops there.
+      const room = Math.floor(g.forwardRoom() / 100) * 100;
+      if (room < 100) h += `<div class="note">You have no feeder steers free to contract${S.forwards.length ? ': those on hand are already promised' : ''}. The exporter signs only for cattle you can load.</div>`;
+      else {
+        D.fwdN = Math.max(100, Math.min(D.fwdN, room, 4000));
+        h += `<label class="fld">Steers to contract <b id="fwdVal">${n0(D.fwdN)} head</b></label><input type="range" min="100" max="${Math.min(4000, room)}" step="100" value="${D.fwdN}" data-in="fwdN" aria-label="Steers to contract"><div id="fwdCalc">${this.fwdCalc()}</div>`;
+        h += `<div class="btns"><button class="btn primary" data-act="fwdLock">Sign this contract</button></div>`;
+      }
     }
     return ['Cattle', `Brahman breeding herd, ${n0(g.herdAE())} adult equivalents`, h];
   }
@@ -391,13 +406,24 @@ export class UI {
     const what = c === 'culls' ? `${n0(n)} to cull in the second round, ${Math.round(q.weight)} kg` : c === 'heifers2' ? `${n0(n)} surplus of ${n0(S.herd.heifers2)}, ${Math.round(q.weight)} kg` : c === 'steers1' || c === 'heifers1' ? `${n0(S.herd[c])} weaned so far, ${Math.round(q.weight)} kg` : `${n0(n)} head, ${Math.round(q.weight)} kg`;
     return `<div class="item sale" style="grid-template-columns:minmax(0,1fr)"><div class="t">${SALE_NAMES[c]} <span class="s">${what}</span></div><div class="seg wrap2" style="margin:6px 0 4px">${seg}</div>${detail}</div>`;
   }
+  /** Would "Sell them now" sell anything? Not if the market is shut or none of the mob is inside its weight window. */
+  destockable() {
+    const g = this.g, D = this.draft, c = D.dsCls, ch = D.dsCh; if (ch === 'export' && g.exportShut()) return false;
+    const w = g.weight(c), alt = ch === 'export' ? (w > 350 ? 'south' : null) : ch === 'meatworks' ? 'south' : null;
+    return Math.round(D.dsN * g.inSpec(ch, c)) >= 1 || (!!alt && D.dsN >= 1);
+  }
   destockCalc() {
     const g = this.g, S = g.S, D = this.draft, c = D.dsCls, ch = D.dsCh, n = D.dsN, shut = ch === 'export' && g.exportShut();
     if (shut) return `<p class="cap neg">${esc(shut)}</p>`;
     const spec = g.inSpec(ch, c), gather = n * 14 * S.macro.costIdx * (S.own.yards ? 0.6 : 1), w = g.weight(c), inN = Math.round(n * spec), outN = n - inN;
     const alt = ch === 'export' ? (w > 350 ? 'south' : null) : ch === 'meatworks' ? 'south' : null;
     const net = inN * g.netHead(ch, c) + (alt ? outN * g.netHead(alt, c) : 0) - gather;
-    return `<div class="rows">${row('Price and weight', `${kg(g.priceKg(ch, c))}, ${Math.round(w)} kg`)}${row('Inside the weight window', `${n0(inN)} of ${n0(n)}`, spec < 0.6 ? 'neg' : '')}${outN > 0 ? row('The rest', alt ? `${n0(outN)} go to ${CHANNELS[alt].short}` : `${n0(outN)} go back to the paddock`) : ''}${row('Special muster', '−' + money(gather).replace('−', ''))}${row('Net to you, after freight', money(net), cls(net))}</div>
+    // Nothing would sell: say why, and charge nothing (the button is off, and sim.js destock() refunds nothing because it charges nothing).
+    if (!this.destockable()) { const [lo, hi] = CHANNELS[ch].spec; return `<p class="cap neg">${CHANNELS[ch].short} takes cattle from ${lo} to ${hi} kg. These average ${Math.round(w)} kg, so none would be taken. Pick another market.</p>`; }
+    // Heifers beyond the surplus are next year's breeders.
+    const sur = c === 'heifers2' ? g.surplusHeifers() : null, keep = sur === null ? 0 : S.herd.heifers2 - sur;
+    const repl = sur !== null && n > sur ? `<div class="note" style="color:var(--ink)">${n0(n - sur)} of these are replacement heifers. ${n0(keep)} are needed to hold the breeders at your target of ${n0(S.herd.target)} next March; selling them means a smaller herd, or buying breeders in.</div>` : '';
+    return `${repl}<div class="rows">${row('Price and weight', `${kg(g.priceKg(ch, c))}, ${Math.round(w)} kg`)}${row('Inside the weight window', `${n0(inN)} of ${n0(n)}`, spec < 0.6 ? 'neg' : '')}${outN > 0 ? row('The rest', alt ? `${n0(outN)} go to ${CHANNELS[alt].short}` : `${n0(outN)} go back to the paddock`) : ''}${row('Special muster', '−' + money(gather).replace('−', ''))}${row('Net to you, after freight', money(net), cls(net))}</div>
       <p class="cap">What they cost to breed or buy is a sunk cost. The only question is what they are worth sold today against what they would eat and earn if they stayed.</p>`;
   }
   buyCalc() {
@@ -410,7 +436,7 @@ export class UI {
     const w = g.weight('steers2'), spec = g.inSpec('export', 'steers2');
     return `<div class="rows">${row(`Contract price, ${MONTHS_LONG[m]} boat`, `${kg(fp)}, about ${money(n * fp * w * 0.95)}`)}${row('Darwin price today', kg(spot))}${row('Feeder steers on hand', `${n0(have)}, ${Math.round(w)} kg, ${pct(spec)} in the boat's window`)}${row('Already contracted', `${n0(already)} head`)}</div>
       ${n + already > have * spec * 0.7 ? `<div class="note" style="color:var(--ink)">That is ${have > 0 ? pct((n + already) / Math.max(1, have * spec)) + ' of' : 'more than'} the steers you could put on a boat today. Producers rarely contract more than half to two thirds, because a missed muster, a wet road or overweight cattle leaves them paying to get out.</div>` : ''}
-      <p class="cap">Contract steers are delivered when a muster in or just before that month sends feeder steers to Darwin. The contract price follows Darwin's usual seasonal pattern, less a small margin for the exporter.</p>`;
+      <p class="cap">A muster before the boat's month holds the contract steers back instead of selling them. They are delivered by a muster that sends feeder steers to Darwin in that month or the month before; any still owed in the boat's own month are gathered and trucked then. The contract price follows Darwin's usual seasonal pattern, less a small margin for the exporter.</p>`;
   }
 
   // ---------- Markets ----------
@@ -422,13 +448,13 @@ export class UI {
       ['south', 'Queensland stores, feeder steers', 'Trucked east down the Barkly Highway', g.priceKg('south', 'steers2'), v => '$' + v.toFixed(2), '/kg'],
       ['cow', 'Meatworks, cull cows', 'Townsville, live weight equivalent', g.priceKg('meatworks', 'culls'), v => '$' + v.toFixed(2), '/kg'],
       ['diesel', 'Diesel', 'Moves freight, mustering and bore costs', g.dieselAUD(), v => '$' + v.toFixed(2), '/L'],
-      ['fx', 'Australian dollar', 'A lower dollar lifts export cattle prices', S.macro.fx, v => 'US' + v.toFixed(3), ''],
+      ['fx', 'Australian dollar', 'A lower dollar lifts export cattle prices', S.macro.fx, v => 'US' + (v * 100).toFixed(1) + '¢', ''],
       ['rate', 'Reserve Bank cash rate', 'Your loans move with it', S.macro.cash, v => v.toFixed(2) + '%', ''],
     ];
     const rows = defs.map(([k, name, sub, now, fmt, unit]) => {
       const s = series(k), prev = s.length > 3 ? s[s.length - 4] : now, ch = k === 'rate' ? now - prev : (now - prev) / prev;
       this.charts['sp-' + k] = w => spark(Math.min(w, 110), s.concat([now]));
-      return `<div class="row" style="grid-template-columns:minmax(0,1fr) 90px auto;align-items:center"><span class="k" style="color:var(--ink)">${name}<br><span style="color:var(--muted);font-size:12.5px">${sub}</span></span><span class="fig" id="sp-${k}" style="margin:0"></span><span class="x"><b style="font:700 18px var(--display)">${fmt(now)}</b>${unit}<br><span class="${k === 'diesel' || k === 'rate' ? cls(-ch * 1000) : k === 'fx' ? '' : cls(ch * 1000)}" style="font-size:12.5px">${ch >= 0 ? '+' : '−'}${k === 'rate' ? Math.abs(ch).toFixed(2) + ' points' : pct(Math.abs(ch), 1)} on 3 mo</span></span></div>`;
+      return `<div class="row" style="grid-template-columns:minmax(0,1fr) 90px auto;align-items:center"><span class="k" style="color:var(--ink)">${name}<br><span style="color:var(--muted);font-size:12.5px">${sub}</span></span><span class="fig" id="sp-${k}" style="margin:0"></span><span class="x"><b style="font:700 18px var(--display)">${fmt(now)}</b>${unit}<br><span class="${k === 'diesel' || k === 'rate' ? cls(-ch * 1000) : k === 'fx' ? '' : cls(ch * 1000)}" style="font-size:12.5px">${s.length > 3 ? `${ch >= 0 ? '+' : '−'}${k === 'rate' ? Math.abs(ch).toFixed(2) + ' points' : pct(Math.abs(ch), 1)} on 3 mo` : 'No change to show yet'}</span></span></div>`;
     }).join('');
     let h = `<div class="rows">${rows}</div>`;
     h += shut ? `<div class="note" style="color:var(--ink)"><b>Live export is shut.</b> ${esc(shut)}</div>` : `<div class="note">Boats are loading in Darwin. The roads are open.</div>`;
@@ -464,16 +490,16 @@ export class UI {
     h += `<div class="rows"><div class="row"><span class="k">Balance</span><span class="x">${full(S.fmd)}</span></div><div class="row"><span class="k">Available to withdraw</span><span class="x">${full(Math.min(avail, S.fmd))}</span></div></div>`;
     h += `<div class="btns">${[100000, 250000, 500000].map(a => `<button class="btn small" data-act="fmdIn" data-a="${a}" ${S.cash < a ? 'disabled' : ''}>Deposit ${money(a)}</button>`).join('')}${avail > 1 ? `<button class="btn small" data-act="fmdOut">Withdraw ${money(Math.min(avail, S.fmd))}</button>` : ''}</div>`;
     h += `<h3>Insurance</h3><p>Premiums run about ${money(g.totalPremiums())} a year, paid upfront each July and expensed monthly. Policies, claims and the risk register are in their own tab.</p><div class="btns"><button class="btn small" data-act="tab" data-id="insurance">Open Insurance</button></div>`;
-    h += `<h3>The economy</h3><div class="rows">${row('Reserve Bank cash rate', M.cash.toFixed(2) + '%')}${row('Inflation', M.infl.toFixed(1) + '%')}${row('Australian dollar', 'US' + M.fx.toFixed(3))}${row('Consumer confidence', M.conf.toFixed(0))}${row('Station costs since you started', (M.costIdx >= 1 ? '+' : '−') + pct(Math.abs(M.costIdx - 1), 1))}${row('Award wages since you started', '+' + pct(M.wageIdx - 1, 1))}${row('Pastoral lease values', `$${n0(M.landIdx)} for each AE of carrying capacity`)}</div>`;
+    h += `<h3>The economy</h3><div class="rows">${row('Reserve Bank cash rate', M.cash.toFixed(2) + '%')}${row('Inflation', M.infl.toFixed(1) + '%')}${row('Australian dollar', 'US' + (M.fx * 100).toFixed(1) + '¢')}${row('Consumer confidence', M.conf.toFixed(0))}${row('Station costs since you started', (M.costIdx >= 1 ? '+' : '−') + pct(Math.abs(M.costIdx - 1), 1))}${row('Award wages since you started', '+' + pct(M.wageIdx - 1, 1))}${row('Pastoral lease values', `$${n0(M.landIdx)} for each AE of carrying capacity`)}</div>`;
     h += `<p class="cap">Pastoral leases sell on what they can carry. Yours is rated for ${n0(g.ratedCapacity())} adult equivalents, so every bore that lifts capacity lifts the value of the lease, and running the country down lowers it.</p>`;
     if (S.investor) h += `<div class="note">Harrow Agricultural Fund takes <b>${pct(S.investor.share)}</b> of after-tax profit each September.</div>`;
     return ['Finance', 'Rural Bank, account manager Diane Kowalski', h];
   }
   loanCalc() {
-    const g = this.g, a = this.draft.loan, n = this.draft.yrs * 12, r = g.S.macro.cash + 2.9, pmt = annuity(a, r, n), chk = g.bankCheck(a, a);
+    const g = this.g, a = this.draft.loan, n = this.draft.yrs * 12, r = g.S.macro.cash + 2.9, pmt = annuity(a, r, n), chk = g.bankCheck(a);
     return `<div class="rows"><div class="row"><span class="k">Rate (cash rate + 2.9%)</span><span class="x">${r.toFixed(2)}%</span></div><div class="row"><span class="k">Monthly repayment</span><span class="x">${full(pmt)}</span></div><div class="row"><span class="k">Total interest over the term</span><span class="x">${money(pmt * n - a)}</span></div></div>
       <p class="cap">Repayment = P × r ÷ (1 − (1 + r)<sup>−n</sup>), with P the amount borrowed, r the monthly rate and n the number of months.</p>
-      <p class="cap ${chk.ok ? '' : 'neg'}">${chk.ok ? 'This passes the bank\'s tests.' : 'The bank would decline: ' + [!chk.okE && 'equity ratio too low', !chk.okL && 'too much debt against the lease', !chk.okI && 'interest cover too thin'].filter(Boolean).join(', ') + '.'}</p>`;
+      <p class="cap ${chk.ok ? '' : 'neg'}">${chk.ok ? 'This passes the bank\'s tests.' : 'The bank would decline: ' + g.bankWhy(chk) + '.'}</p>`;
   }
 
   // ---------- Ledger ----------
@@ -487,6 +513,17 @@ export class UI {
       h += `<table class="fin"><tr class="h"><td>Income</td><td></td></tr>${is.R.map(([k, v]) => `<tr><td>${k}</td><td>${full(v)}</td></tr>`).join('') || '<tr><td>None yet</td><td>$0</td></tr>'}<tr class="t"><td>Total income</td><td>${full(is.rev)}</td></tr>
         <tr class="h"><td>Expenses</td><td></td></tr>${is.X.map(([k, v]) => `<tr><td>${k}</td><td>${full(v)}</td></tr>`).join('')}<tr class="t"><td>Total expenses</td><td>${full(is.exp)}</td></tr>
         <tr class="t"><td>Profit before tax</td><td class="${cls(is.pbt)}">${full(is.pbt)}</td></tr><tr><td>Income tax expense</td><td>${full(is.tax)}</td></tr><tr class="gt"><td>Net profit</td><td class="${cls(is.np)}">${full(is.np)}</td></tr></table>`;
+      // Why the tax does not follow the profit line: shown for a closed year, from the working kept at year end.
+      const tw = yr && yr.taxWork;
+      if (tw) {
+        const line = (k, v) => `<tr><td>${k}</td><td class="${cls(v)}">${full(v)}</td></tr>`;
+        h += `<h3>How the tax was worked out</h3><table class="fin">${line('Profit before tax', tw.pbt)}
+          ${Math.abs(tw.herd) > 0.5 ? line(tw.herd > 0 ? 'Add: fall in the herd\'s book value (60%)' : 'Less: rise in the herd\'s book value (60%)', tw.herd) : ''}
+          ${tw.fmdIn > 0.5 ? line('Less: Farm Management Deposits made', -tw.fmdIn) : ''}${tw.fmdOut > 0.5 ? line('Add: Farm Management Deposits withdrawn', tw.fmdOut) : ''}${tw.writeOff > 0.5 ? line('Less: instant asset write-off', -tw.writeOff) : ''}
+          ${yr.used > 0.5 ? line('Less: tax losses from earlier years', -yr.used) : ''}
+          <tr class="t"><td>Taxable income</td><td>${full(yr.taxable)}</td></tr><tr class="gt"><td>Income tax at 25%</td><td>${full(yr.tax)}</td></tr></table>
+          <p class="cap">Tax is not charged on the profit line. The herd's growth in value is profit in the books as it happens, but most of it is taxed only when cattle are sold. ${tw.herd > 0.5 ? `This year the herd's book value fell by ${money(-tw.herdCh)}, mostly because more cattle were sold than were bred, so tax caught up with income booked in earlier years${tw.pbt < 0 && yr.tax > 0 ? ': that is how a year can show a loss and still owe tax' : ''}.` : tw.herd < -0.5 ? `This year the herd's book value rose by ${money(tw.herdCh)}, and 60% of that rise is left out until the cattle are sold.` : ''}${tw.before < 0 ? ` The year made a tax loss of ${money(-tw.before)}, carried forward against future years.` : ''}</p>`;
+      }
       h += `<p class="cap">Accrual basis. Cattle are biological assets: the herd earns income as calves are born, cattle put on weight and prices move, not when they are sold. A sale swaps cattle for cash at book value, so it shows in the cash flow, not here. The financial year runs July to June.</p>`;
     } else if (t === 'bs') {
       const bs = yr ? yr.bs : g.balanceSheet();
@@ -560,7 +597,7 @@ export class UI {
     if (S.outLease) h += `<h3>Lancewood Outstation lease</h3><p>${money(S.outLease.rent)} a year until ${g.label(S.outLease.until)}. When it ends the cattle come home.</p>`;
     if (S.agist) h += `<h3>Agistment</h3><p>${n0(S.agist.head)} head of someone else's cattle are on your grass until ${g.label(S.agist.until)}, paying $${S.agist.rate.toFixed(2)} a head a week. They eat like ${n0(S.agist.ae)} AE of your own.</p>`;
     if (S.mods.away && S.mods.away.until > S.t) h += `<h3>Cattle away on agistment</h3><p>About ${n0(S.mods.away.ae)} AE of your cattle are on agistment elsewhere until ${g.label(S.mods.away.until)}.</p>`;
-    if (S.carbon) h += `<h3>Savanna burning project</h3><p>Registered ${S.carbon.since != null ? g.label(S.carbon.since) : ''}. Each June it earns carbon credits for scrub, red soil and spinifex paddocks that were burnt early, and loses some for any that burnt late.</p>`;
+    if (S.carbon) h += `<h3>Early burning carbon trial</h3><p>Joined ${S.carbon.since != null ? g.label(S.carbon.since) : ''}. Each June it earns carbon credits for scrub, red soil and spinifex paddocks that were burnt early, and loses some for any that burnt late.</p>`;
     return ['Development', `Capital works. Reputation ${Math.round(S.rep)} of 100`, h];
   }
 
@@ -588,6 +625,7 @@ export class UI {
     let h = `<div class="meter"><i class="g" style="width:${n / total * 100}%"></i></div><p>You've met <b style="color:var(--ink)">${n} of ${total}</b> commerce concepts. Each one unlocks the first time it matters on your station.</p><div class="btns"><button class="btn small" data-act="copyAlm">Copy my concepts as a recall list</button></div>`;
     for (const cat of CATS) {
       const ids = Object.keys(CONCEPTS).filter(k => CONCEPTS[k][0] === cat);
+      if (!ids.length) continue;
       const have = ids.filter(k => got[k] !== undefined).length;
       h += `<h3>${cat} <span style="color:var(--faint);font:500 14px var(--body)">${have}/${ids.length}</span></h3><div class="list">`;
       for (const id of ids) {
@@ -626,7 +664,7 @@ export class UI {
       case 'fwdM': D.fwdM = +d.v; break;
       case 'fwdLock': msg = g.addForward(D.fwdN, D.fwdM); if (!msg) this.toast(`Contract signed: <b>${n0(D.fwdN)} steers</b> for the ${MONTHS_LONG[D.fwdM]} boat`); break;
       case 'loanTerm': D.yrs = +d.y; break;
-      case 'loanApply': { const c = g.borrow(D.loan, D.yrs); if (!c.ok) msg = 'Diane declined the loan. ' + [!c.okE && 'Your equity ratio would fall too low.', !c.okL && 'Too much debt against the lease.', !c.okI && 'Your interest cover is too thin.'].filter(Boolean).join(' '); else this.toast(`Loan approved: <b>${money(D.loan)}</b>`); break; }
+      case 'loanApply': { const c = g.borrow(D.loan, D.yrs); if (!c.ok) msg = `Diane declined the loan: ${g.bankWhy(c)}.`; else this.toast(`Loan approved: <b>${money(D.loan)}</b>`); break; }
       case 'repay': g.repay(d.id, +d.a); break;
       case 'fmdIn': g.fmdDeposit(+d.a); break;
       case 'fmdOut': g.fmdWithdraw(Math.min(g.fmdAvailable(), g.S.fmd)); break;
@@ -648,7 +686,12 @@ export class UI {
       case 'lt': this.lt = d.v; break;
       case 'ly': this.ly = d.v === '' ? null : +d.v; break;
       case 'alm': this.open[d.id] = !this.open[d.id]; break;
-      case 'concept': this.open[d.id] = true; this.hideModal(); this.openTab('almanac'); setTimeout(() => { const b = document.querySelector(`[data-act="alm"][data-id="${d.id}"]`); b && b.scrollIntoView({ block: 'center' }); }, 60); return;
+      case 'concept':
+        // On a card (the month report, a decision, a claim) the concept opens in place. Closing the card to show the
+        // almanac would drop whatever the card was waiting for: at a month end that froze the game, and on a claim
+        // card the bill was never settled.
+        if (el && el.closest('#modal, #encounter')) { this.conceptNote(el, d.id); return; }
+        this.open[d.id] = true; this.hideModal(); this.openTab('almanac'); setTimeout(() => { const b = document.querySelector(`[data-act="alm"][data-id="${d.id}"]`); b && b.scrollIntoView({ block: 'center' }); }, 60); return;
       case 'copyAlm': { const txt = Object.keys(g.S.concepts).map(k => `${CONCEPTS[k][1]}: ${CONCEPTS[k][2]}`).join('\n'); navigator.clipboard?.writeText(txt).then(() => this.toast('Copied to your clipboard'), () => this.toast('Copying is blocked here')); return; }
       case 'choice': if (this.onChoice) this.onChoice(+d.i); return;
       case 'modalNext': if (this.onNext) this.onNext(); return;
@@ -677,24 +720,31 @@ export class UI {
 
   // ---------- Monthly to-do list ----------
   tasks() {
-    const g = this.g, S = g.S, H = S.herd, m = g.moy(), out = [], add = (due, text, act, id) => out.push({ due, text, act, id });
+    const g = this.g, S = g.S, H = S.herd, m = g.moy(), out = [], add = (due, text, act, id, ask) => out.push({ due, text, act, id, ask });
     if (S.over) return out;
     const act = g.active(), r = ROUND_OF(m), planned = act.filter(p => S.plan.muster[p.id]);
     if (r) {
       const open = act.filter(p => !g.musterBlock(p.id) && !S.plan.muster[p.id]), last = m === 6 || m === 9;
-      if (open.length && (last || !planned.length)) add(last, last ? `Last month of the ${r === 1 ? 'first' : 'second'} round: ${listOf(open.map(p => g.meta(p.id).name))} not yet mustered` : `${r === 1 ? 'First' : 'Second'}-round mustering is open. ${plural(open.length, 'paddock')} still to muster`, 'tab', 'paddocks');
+      // Not due until the round's last month, but worth one calm question (ask) if a month is being finished with
+      // nothing mustered yet this round and nothing planned: see confirmFinish.
+      const begun = act.some(p => p.done[r] > S.t - 8);
+      if (open.length && (last || !planned.length)) add(last, last ? `Last month of the ${r === 1 ? 'first' : 'second'} round: ${listOf(open.map(p => g.meta(p.id).name))} not yet mustered` : `${r === 1 ? 'First' : 'Second'}-round mustering is open. ${plural(open.length, 'paddock')} still to muster`, 'tab', 'paddocks', !last && !begun ? `muster-${r}-${g.year()}` : null);
     }
     const lab = g.labourNow(); if (lab.need > lab.supply * 1.03) add(true, `Short of hands: ${lab.need.toFixed(1)} people's work needed, ${lab.supply.toFixed(1)} available. Book contract musterers or muster less`, 'tab', 'people');
-    if (S.cash < 0 && S.cash + S.odLimit < 300000) add(true, `Only ${money(S.cash + S.odLimit)} of overdraft left. Sell cattle or borrow`, 'tab', 'finance');
+    const room = S.cash + S.odLimit, emerg = g.emergencyLoans();
+    if (S.cash < 0 && room < 0) add(true, `You are ${money(-room)} over the overdraft limit. Sell cattle or borrow before the month ends, or the bank will step in`, 'tab', 'finance');
+    else if (S.cash < 0 && room < 300000) add(true, `Only ${money(room)} of overdraft left. Sell cattle or borrow`, 'tab', 'finance');
+    if (emerg >= 2 && S.cash < 0) add(room < 600000, 'The bank will not grant another emergency loan while two are unpaid. If the overdraft limit is passed again, it appoints receivers', 'tab', 'finance');
     const fw = S.forwards.reduce((s, f) => s + f.n, 0); if (fw > H.steers2) add(true, `Boat contracts for ${n0(fw)} steers, but only ${n0(H.steers2)} feeder steers on hand`, 'tab', 'flock');
     const dueNow = S.forwards.filter(f => f.due <= S.t && f.n > 0);
-    if (dueNow.length && !(S.sell.steers2 === 'export' && planned.length)) add(true, `${n0(dueNow.reduce((s, f) => s + f.n, 0))} contract steers are due on this month's boat. Muster a paddock with feeder steers set to the Darwin boat`, 'tab', 'paddocks');
+    if (dueNow.length) add(false, g.exportShut() ? `${n0(dueNow.reduce((s, f) => s + f.n, 0))} contract steers are due this month, but ${g.exportShut().replace(/\.$/, '').replace(/^./, c => c.toLowerCase())}` : `${n0(dueNow.reduce((s, f) => s + f.n, 0))} contract steers go on this month's boat, from the feeder steers on hand`, 'tab', 'flock');
     const hungry = act.filter(p => p.ae >= 20 && feedState(g, p).key === 'short');
     if (hungry.length) add(false, `Feed is running out in ${listOf(hungry.map(p => g.meta(p.id).name))}. Move cattle or sell some`, 'pad', hungry[0].id);
     const over = g.herdAE() / Math.max(1, g.ratedCapacity(false)); if (over > 1.1 && !hungry.length) add(false, `The station is carrying ${pct(over - 1)} more than its safe capacity`, 'tab', 'flock');
     if ([3, 4, 5, 6].includes(m) && !act.every(p => p.breaks > S.t - 10)) add(m === 6, m === 6 ? 'Last month to grade firebreaks before the fire season' : 'Firebreaks can be graded now', 'tab', 'paddocks');
     if ([3, 4, 5].includes(m)) { const b = act.filter(p => g.land(p.id).burnGain > 0 && p.burnT <= S.t - 10); if (b.length && (m === 5 || S.carbon)) add(false, m === 5 ? `Last month for early burning: ${listOf(b.map(p => g.meta(p.id).name))}` : `Early burning earns carbon credits on ${listOf(b.map(p => g.meta(p.id).name))}`, 'pad', b[0].id); }
     if (r && g.exportShut() && Object.values(S.sell).includes('export')) add(false, 'Darwin is shut. Cattle set to the boat will be held unless you change the sale policy', 'tab', 'flock');
+    if (S.ev.flags.banOff && !(S.mods.lxBan > S.t)) { const off = ['steers2', 'heifers2'].filter(c => S.sell[c] !== 'export'); if (off.length) add(false, `Live export has resumed. ${listOf(off.map(c => SALE_NAMES[c]))} ${off.length > 1 ? 'are' : 'is'} still set to ${listOf([...new Set(off.map(c => CHANNELS[S.sell[c]].short))])}. Review the sale policy`, 'tab', 'flock'); }
     if (S.own.heli && !S.staff.pilot) add(false, 'Your helicopter has no pilot, so mustering costs are no lower', 'tab', 'people');
     if (!S.staff.boreRunner && !S.own.telemetry) add(false, 'Nobody is checking the waters. A failed bore could go unseen', 'tab', 'people');
     if (m === 5) add((S.visited.insurance ?? -1) < S.t, 'Insurance renews on 1 July. Review your cover', 'tab', 'insurance');
@@ -725,9 +775,13 @@ export class UI {
       <div class="coming">${this.coming().map(c => `<div>${c}</div>`).join('')}</div>` : ''}`;
   }
   confirmFinish(due, go) {
-    const all = this.tasks();
-    this.showModal(`<div class="from">Before you finish ${MONTHS_LONG[this.g.moy()]}</div><h1>${plural(due.length, 'thing')} still due</h1><div class="body">These need a decision this month. You can still finish now, but some can't be undone later.</div>
-      <div class="choices">${due.map(t => `<button class="choice" data-act="choice" data-i="${all.findIndex(x => x.text === t.text)}"><b>${esc(t.text)}</b><span>Go to it</span></button>`).join('')}<button class="choice" data-act="modalNext"><b>Finish the month anyway</b></button></div>`, { esc: () => this.hideModal() });
+    const all = this.tasks(), strict = due.filter(t => t.due), r = ROUND_OF(this.g.moy());
+    // An "ask" item is not due: it is asked about once (a muster round with nothing mustered and nothing planned).
+    for (const t of due) if (t.ask) this.asked[t.ask] = true;
+    const head = strict.length ? `<h1>${plural(strict.length, 'thing')} still due</h1><div class="body">${strict.length === due.length ? 'These need' : 'The items marked Due need'} a decision this month. You can still finish now, but some can't be undone later.</div>`
+      : `<h1>No muster planned</h1><div class="body">Nothing has been mustered yet in this round and no muster is planned for ${MONTHS_LONG[this.g.moy()]}. Calves are branded and weaned, and sale cattle drafted, only when a paddock is mustered. The ${r === 1 ? 'first round runs to the end of July' : 'second round runs to the end of October'}, so it can wait if you mean it to. You won't be asked again this round.</div>`;
+    this.showModal(`<div class="from">Before you finish ${MONTHS_LONG[this.g.moy()]}</div>${head}
+      <div class="choices">${due.map(t => `<button class="choice" data-act="choice" data-i="${all.findIndex(x => x.text === t.text)}"><b>${t.due && strict.length !== due.length ? 'Due: ' : ''}${esc(t.text)}</b><span>Go to it</span></button>`).join('')}<button class="choice" data-act="modalNext"><b>Finish the month anyway</b></button></div>`, { esc: () => this.hideModal() });
     this.onChoice = i => { this.hideModal(); const t = this.tasks()[i]; if (t) { if (t.act === 'pad') this.selectPaddock(t.id); else this.openTab(t.id); } };
     this.onNext = () => { this.hideModal(); go(); };
   }
@@ -806,11 +860,23 @@ export class UI {
     for (const id of this.g.takeNewAch()) if (ACHIEVEMENTS[id]) this.toast(`<span>Achievement</span><b>${ACHIEVEMENTS[id][0]}</b><span>New upgrade in Homestead</span>`);
     const n = this.g.takeNewConcepts().filter(id => CONCEPTS[id]); n.slice(0, 3).forEach(id => this.toast(`<span>New in your almanac</span><b>${CONCEPTS[id][1]}</b>`)); if (n.length > 3) this.toast(`<span>and ${plural(n.length - 3, 'more concept')}</span>`);
   }
-  conceptChips(ids, fresh = []) { return (ids || []).filter(id => CONCEPTS[id]).map(id => `<button class="chip ${fresh.includes(id) ? 'new' : ''}" data-act="concept" data-id="${id}">${CONCEPTS[id][1]}</button>`).join(''); }
+  // A concept explained under its chip, on the card it was clicked on. Clicking the chip again folds it away.
+  conceptNote(chip, id) {
+    const box = chip.closest('.concepts'), c = CONCEPTS[id]; if (!box || !c) return;
+    const old = box.querySelector('.concept-note'), same = old && old.dataset.id === id;
+    if (old) old.remove();
+    box.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    if (same) return;
+    const n = document.createElement('div'); n.className = 'concept-note'; n.dataset.id = id; n.setAttribute('role', 'note');
+    n.innerHTML = `<b>${c[1]}</b><p>${c[2]}</p><p class="here">${c[3]}</p>${this.g.S.concepts[id] !== undefined ? '<p class="kept">It is in your almanac, under ' + c[0] + '.</p>' : ''}`;
+    box.appendChild(n); chip.setAttribute('aria-expanded', 'true'); this.open[id] = true;
+    n.scrollIntoView({ block: 'nearest' });
+  }
+  conceptChips(ids, fresh = []) { return (ids || []).filter(id => CONCEPTS[id]).map(id => `<button class="chip ${fresh.includes(id) ? 'new' : ''}" data-act="concept" data-id="${id}" aria-expanded="false">${CONCEPTS[id][1]}</button>`).join(''); }
 
   // ---------- Modals ----------
   showModal(html, { esc: escFn } = {}) { $('#card').innerHTML = html; $('#modal').classList.remove('hidden'); this.modalEsc = escFn || null; const f = $('#card').querySelector('button'); f && f.focus({ preventScroll: true }); $('#card').scrollTop = 0; }
-  hideModal() { $('#modal').classList.add('hidden'); this.onChoice = null; this.onNext = null; this.modalEsc = null; }
+  hideModal() { if (!$('#modal').classList.contains('hidden')) this.quietT = performance.now(); $('#modal').classList.add('hidden'); this.onChoice = null; this.onNext = null; this.modalEsc = null; }
   menu() {
     const g = this.g, on = g.S.tut && g.S.tut.on;
     const item = (v, b, sub) => `<button class="choice" data-act="menuAct" data-v="${v}"><b>${b}</b>${sub ? `<span>${sub}</span>` : ''}</button>`;

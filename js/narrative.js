@@ -44,7 +44,7 @@ export const INST = {
   'Northern Territory Livestock Exporters': { name: 'Northern Territory Livestock Exporters', dept: 'Market notice to producers', seal: 'ship', kind: 'letter' },
   'Top End Livestock Traders': { name: 'Top End Livestock Traders', dept: 'Cattle buying desk, Darwin', seal: 'coin', kind: 'letter' },
   'NT Chief Veterinary Officer': { name: 'NT Chief Veterinary Officer', dept: 'Biosecurity notice', seal: 'gov', kind: 'letter' },
-  'Clean Energy Regulator': { name: 'Clean Energy Regulator', dept: 'Savanna fire management', seal: 'gov', kind: 'letter' },
+  'Tablelands Carbon': { name: 'Tablelands Carbon', dept: 'Early burning trial, Barkly', seal: 'corp', kind: 'letter' },
   'Harrow Agricultural Fund': { name: 'Harrow Agricultural Fund', dept: 'Private capital, Sydney', seal: 'coin', kind: 'letter' },
   'Regional Investment Corporation': { name: 'Regional Investment Corporation', dept: 'Farm business loans', seal: 'gov', kind: 'letter' },
   'A gas exploration company': { name: 'Beetaloo Basin Energy', dept: 'Land access', seal: 'corp', kind: 'letter' },

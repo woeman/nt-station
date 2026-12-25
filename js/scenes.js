@@ -53,7 +53,7 @@ export function installScenes(UI) {
   P.encSwap = function (html) { const d = $('#encounter .dossier'); if (!d) return; d.innerHTML = html; d.scrollTop = 0; d.style.animation = 'none'; void d.offsetWidth; d.style.animation = ''; Art.hydrate(d); const f = d.querySelector('.choice, .btn.primary'); f && f.focus({ preventScroll: true }); };
   P.encClose = function (keepCam) {
     clearTimeout(this.encT);
-    const el = $('#encounter'); el.classList.add('hidden'); el.innerHTML = ''; this.onChoice = null; this.onNext = null;
+    const el = $('#encounter'); if (!el.classList.contains('hidden')) this.quietT = performance.now(); el.classList.add('hidden'); el.innerHTML = ''; this.onChoice = null; this.onNext = null;
     document.body.classList.remove('encountering');
     if (!keepCam && this.encCam) { this.w.flyTo(this.encCam.pos, this.encCam.target, this.w.reduced ? 0 : 1.4); this.encCam = null; this.w.setScene?.(null); }
   };
@@ -88,7 +88,7 @@ export function installScenes(UI) {
     const opener = who && CAST[who]?.open ? CAST[who].open[[0, 1, 2][standing(g.S, who) >= 2 ? 0 : standing(g.S, who) <= -2 ? 2 : 1]] : '';
     const head = inst ? `<div class="letterhead"><div class="seal">${sealSvg(inst.seal)}</div><div><div class="org">${esc(inst.name)}</div><div class="dept">${esc(inst.dept)}</div></div></div>` : '';
     const dossier = `${head}<div class="scene"><span>${esc(inst ? 'Correspondence' : e.from)}</span><span>${date}</span></div><h1 id="encTitle">${esc(e.title)}</h1>${opener ? `<p class="opener">${esc(opener)}</p>` : ''}<div class="body">${paras(e.body(g))}</div>${st.why ? `<div class="why"><div class="l">Why it matters</div><p>${esc(st.why)}</p></div>` : ''}${this.factsHtml(st.facts?.(g))}${this.choicesHtml(chs)}${e.concepts?.length ? `<div class="concepts">Concepts in play<div style="margin-top:6px">${this.conceptChips(e.concepts)}</div></div>` : ''}`;
-    const html = `${this.backdrop(st, id)}<div class="stage">${who ? this.whoCol(who, st.expr) : '<div class="who-col"></div>'}<div class="dossier paper">${dossier}</div></div><div class="skiphint">Choose to continue · keys 1 to ${chs.length}</div>`;
+    const html = `${this.backdrop(st, id)}<div class="stage">${who ? this.whoCol(who, st.expr) : '<div class="who-col"></div>'}<div class="dossier paper">${dossier}</div></div><div class="skiphint">${chs.length > 1 ? `Choose to continue · keys 1 to ${chs.length}` : 'Click the button or press 1 to continue'}</div>`;
     this.sound?.cue?.(st.tier === 'major' ? 'major' : 'minor', id);
     this.encOpen(html, { cls: `${st.tier}${inst || !who ? ' inst' : ''}`, focus: st.focus, scene: st.scene, shot: st.shot });
     this.onChoice = i => {
@@ -96,7 +96,9 @@ export function installScenes(UI) {
       afterEvent(g, e, i, res, chs[i]?.label);
       this.hooks.changed(); this.refresh();
       const after = () => this.runClaims(next);
-      if (res === 'open:annual') { this.encClose(); this.lt = 'is'; this.ly = g.S.ledger.years.length - 1; this.openTab('ledger'); after(); return; }
+      // The annual report opens once the month end is over. Opened here it sat behind whatever card came next, and
+      // the drawer cannot be used while the month end is still running.
+      if (res === 'open:annual') { this.encClose(); this.whenFree = () => { this.lt = 'is'; this.ly = g.S.ledger.years.length - 1; this.openTab('ledger'); }; after(); return; }
       if (typeof res === 'string' && res !== 'claim') {
         this.encSwap(`<div class="scene"><span>${esc(e.from)}</span><span>${date}</span></div><h1>${esc(e.title)}</h1><div class="outcome"><span class="verdict">${esc(chs[i]?.label || 'Outcome')}</span>${paras(res)}</div><div class="btns" style="margin-top:18px"><button class="btn primary" data-act="modalNext">Continue</button></div>`);
         this.onNext = () => { this.encClose(); after(); };
@@ -174,15 +176,19 @@ export function installScenes(UI) {
     const band = `<div class="report-band"><div class="art" data-art-keys="${Art.chainScene({ season: sea, state }).filter(Boolean).join('|')}">${shot ? `<img src="${shot}" alt="The station this month">` : `<div class="plate" data-mood="${moodFor(g, R.m)}"><div class="sun"></div><div class="trees"></div></div>`}</div></div>`;
     const r12 = S.climate.rain.slice(-12), m12 = r12.map((_, i) => RAIN_MEAN[(R.m - r12.length + 1 + i + 12) % 12]), top = Math.max(...r12, ...m12, 1);
     const strip = `<div class="rain-strip" aria-label="Rainfall, last 12 months, against average">${r12.map((v, i) => `<i class="${i === r12.length - 1 ? 'now' : ''}" style="height:${Math.max(2, v / top * 100)}%" title="${v} mm (average ${m12[i]})"><u style="bottom:${m12[i] / top * 100}%"></u></i>`).join('')}</div><p class="cap" style="margin-top:2px">Rain over the last twelve months. Lines mark the long-run average.</p>`;
+    // Headlines for the whole month (see R.pre in sim.js), and cash lines that add up to the cash headline:
+    // the six biggest, then one line for the rest.
+    const cashM = R.cashM ?? R.cash1 - R.cash0, profitM = R.profitMonth ?? R.profitM;
+    const cashRows = R.cashBy.length > 7 ? [...R.cashBy.slice(0, 6), ['Everything else', R.cashBy.slice(6).reduce((a, [, v]) => a + v, 0)]] : R.cashBy;
     const html = `<div class="report">${band}<div class="from">Month report · ${esc(S.farmName)}</div><h1>${MONTHS_LONG[R.m]} ${g.year(R.t)}</h1>
-      <div class="stat"><div><span class="l">Rainfall</span><span class="v">${R.weather.rain} mm</span><span class="l">${dryMonth ? `a dry-season month, average ${R.weather.mean} mm` : Math.abs(rp - 1) < 0.05 ? 'about average' : pct(Math.abs(rp - 1)) + (rp > 1 ? ' above' : ' below') + ' average'}</span></div><div><span class="l">Cash</span><span class="v ${cls(R.cash1 - R.cash0)}">${signed(R.cash1 - R.cash0)}</span><span class="l">now ${money(R.cash1)}</span></div><div><span class="l">Profit, accrual</span><span class="v ${cls(R.profitM)}">${signed(R.profitM)}</span><span class="l">for the month</span></div></div>
+      <div class="stat"><div><span class="l">Rainfall</span><span class="v">${R.weather.rain} mm</span><span class="l">${dryMonth ? `a dry-season month, average ${R.weather.mean} mm` : Math.abs(rp - 1) < 0.05 ? 'about average' : pct(Math.abs(rp - 1)) + (rp > 1 ? ' above' : ' below') + ' average'}</span></div><div><span class="l">Cash</span><span class="v ${cls(cashM)}">${signed(cashM)}</span><span class="l">now ${money(R.cash1)}</span></div><div><span class="l">Profit, accrual</span><span class="v ${cls(profitM)}">${signed(profitM)}</span><span class="l">for the month</span></div></div>
       ${strip}
       ${station ? `<h3>On the station</h3><div class="rows">${station}</div>` : ''}${salesTable}
       ${items ? `<h3>The month in detail</h3><div class="rep-items rows">${items}</div>` : ''}
-      ${R.cashBy.length ? `<h3>Where the cash went</h3><div class="rows">${R.cashBy.slice(0, 7).map(([k, v]) => `<div class="row"><span class="k">${esc(k)}</span><span class="x ${cls(v)}">${signed(v)}</span></div>`).join('')}</div>${Math.abs((R.cash1 - R.cash0) - R.profitM) > 5000 ? `<p class="cap" style="margin-top:8px">Cash moved ${signed(R.cash1 - R.cash0)} while accrual profit was ${signed(R.profitM)}. The gap is things like cattle sales (cash in, but little profit), changes in the herd's value, loan principal and depreciation.</p>` : ''}` : ''}
+      ${R.cashBy.length ? `<h3>Where the cash went</h3><div class="rows">${cashRows.map(([k, v]) => `<div class="row"><span class="k">${esc(k)}</span><span class="x ${cls(v)}">${signed(v)}</span></div>`).join('')}</div>${Math.abs(cashM - profitM) > 5000 ? `<p class="cap" style="margin-top:8px">Cash moved ${signed(cashM)} while accrual profit was ${signed(profitM)}. The gap is things like cattle sales (cash in, but little profit), changes in the herd's value, loan principal and depreciation.</p>` : ''}` : ''}
       ${R.news.length ? `<h3>From the Rural Wire</h3>${R.news.slice(0, 4).map(n => `<p style="margin:4px 0;font:0.95rem/1.5 var(--f-serif);color:var(--p-ink2)">${esc(n)}</p>`).join('')}` : ''}
       ${R.learned.length ? `<div class="concepts">New in your almanac<div style="margin-top:6px">${this.conceptChips(R.learned, R.learned)}</div></div>` : ''}
-      <div class="btns" style="margin-top:18px"><button class="btn primary" data-act="modalNext">${R.events.length + g.S.ins.queue.length ? `Continue to ${plural(R.events.length + g.S.ins.queue.length, 'decision')}` : `Plan ${MONTHS_LONG[(R.m + 1) % 12]}`}</button></div></div>`;
+      <div class="btns" style="margin-top:18px"><button class="btn primary" data-act="modalNext">${S.over ? 'Continue' : R.events.length + g.S.ins.queue.length ? `Continue to ${plural(R.events.length + g.S.ins.queue.length, 'decision')}` : `Plan ${MONTHS_LONG[(R.m + 1) % 12]}`}</button></div></div>`;
     this.onNext = () => { this.hideModal(); next(); };
     this.showModal(html, { esc: this.onNext }); Art.hydrate($('#card'));
   };
@@ -214,20 +220,20 @@ export function installScenes(UI) {
   // ---------- The final appraisal ----------
   P.ending = function (a, next) {
     const g = this.g, S = g.S, st = ensure(S);
-    const why = S.ended === 'receivership' ? 'Rural Bank appointed receivers. The station will be sold to repay its debts.' : S.ended === 'sold' ? `You sold to Meridian Pastoral in ${g.label(S.t)}.` : `${plural(Math.round(g.gameMonths / 12), 'year')} are up. The bank has asked for a full appraisal.`;
+    const why = S.ended === 'receivership' ? `Rural Bank appointed receivers. The station will be sold to repay its debts.${g.linked ? ' New owners take it on next March, and you can play it again from the map then.' : ''}` : S.ended === 'sold' ? `You sold to Meridian Pastoral in ${g.label(S.t)}.` : `${plural(Math.round(g.gameMonths / 12), 'year')} are up. The bank has asked for a full appraisal.`;
     const key = S.ended === 'receivership' ? 'branding:ending-receivership' : S.ended === 'sold' ? 'branding:ending-sold' : 'branding:ending';
     const shot = this.w.snapshot?.(1400, 420);
     const story = st.chron.filter(e => e.kind !== 'event' || /muster|drought|wet|fire|bore|Lancewood|export/i.test(e.h)).slice(-7);
     this.showModal(`<div class="report-band" style="height:190px"><div class="art" data-art-keys="${key}|branding:ending">${shot ? `<img src="${shot}" alt="">` : `<div class="plate" data-mood="dusk"><div class="sun"></div><div class="trees"></div></div>`}</div></div><div class="from">Final appraisal</div><h1>${esc(S.farmName)}</h1><div class="body">${why}</div>
       <div style="display:flex;gap:26px;align-items:center;flex-wrap:wrap;margin:6px 0 14px"><div class="grade">${a.grade}</div><div style="flex:1 1 240px" class="rows">
       <div class="row"><span class="k">Your net worth</span><span class="x">${money(a.nw)}</span></div>
-      <div class="row"><span class="k">Growth a year</span><span class="x ${cls(a.cagr)}">${(a.cagr * 100).toFixed(1)}%</span></div>
+      <div class="row"><span class="k">${a.months < 12 ? `Change in ${plural(a.months, 'month')}` : 'Growth a year'}</span><span class="x ${cls(a.cagr)}">${(a.cagr * 100).toFixed(1)}%</span></div>
       <div class="row"><span class="k">Land condition, of 100</span><span class="x">${Math.round(a.country ?? a.soil)}</span></div>
       <div class="row"><span class="k">Reputation</span><span class="x">${Math.round(a.rep)}</span></div>
       <div class="row"><span class="k">Concepts discovered</span><span class="x">${a.learned} of ${a.total}</span></div></div></div>
       <p class="cap">The rating weighs growth in your share of net worth at market value most heavily, then the condition of the country, reputation and what you learned.${S.nw0 ? ` You started at ${money(S.nw0)}.` : ''}</p>
       ${story.length ? `<h3>The years on the station</h3><div class="chron">${story.map(e => `<div class="e ${e.kind}"><div class="d">${g.label(e.t)}</div><div class="h">${esc(e.h)}</div>${e.b ? `<div class="b">${esc(e.b)}</div>` : ''}</div>`).join('')}</div>` : ''}
-      <div class="btns"><button class="btn primary" data-act="menuAct" data-v="new">Run it again</button><button class="btn" data-act="modalNext">Look around</button></div>`);
+      <div class="btns"><button class="btn primary" data-act="menuAct" data-v="title">${g.linked ? 'Back to the map' : 'Run it again'}</button><button class="btn" data-act="modalNext">Look around</button></div>${g.linked ? '' : '<p class="cap" style="margin-top:8px">Run it again takes you to the title screen, where you can start a new station. This one stays saved.</p>'}`);
     $('#card').classList.add('wide'); Art.hydrate($('#card'));
     this.onNext = () => { this.hideModal(); next && next(); };
   };
